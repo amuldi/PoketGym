@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure summary of workout sessions for the Home dashboard.
-/// "This week" is the calendar week (per `calendar`) containing `now`.
+/// "This week" is the rolling last 7 days ending at `now` (same window as Insights).
 struct HomeSummary: Sendable {
     let weekSessionCount: Int
     let weekSetCount: Int
@@ -18,8 +18,9 @@ struct HomeSummary: Sendable {
          calculator: MuscleLoadCalculator = MuscleLoadCalculator(),
          recentLimit: Int = 5,
          topMuscleLimit: Int = 3) {
-        let week = calendar.dateInterval(of: .weekOfYear, for: now)
-        let weekSessions = sessions.filter { week?.contains($0.date) ?? false }
+        let start = calendar.date(byAdding: .day, value: -7, to: now) ?? now
+        let week = DateInterval(start: start, end: now)
+        let weekSessions = sessions.filter { week.contains($0.date) }
         let weekSets = weekSessions.flatMap(\.sets)
 
         weekSessionCount = weekSessions.count
