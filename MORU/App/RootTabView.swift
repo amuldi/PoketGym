@@ -1,16 +1,20 @@
 import SwiftUI
 
 struct RootTabView: View {
-    private let sessions = MockWorkoutData.sessions()
+    @State private var workoutStore = WorkoutStore()
 
     var body: some View {
         TabView {
-            HomeView(sessions: sessions)
+            HomeView(sessions: workoutStore.sessions)
                 .tabItem { Label("홈", systemImage: "house") }
-            WorkoutView(sessions: sessions)
+            WorkoutView(store: workoutStore)
                 .tabItem { Label("운동", systemImage: "figure.strengthtraining.traditional") }
-            InsightsView(sessions: sessions)
+            RoutineListView(store: workoutStore)
+                .tabItem { Label("루틴", systemImage: "list.bullet.rectangle") }
+            InsightsView(sessions: workoutStore.sessions)
                 .tabItem { Label("인사이트", systemImage: "chart.bar") }
+            MyPageView()
+                .tabItem { Label("마이페이지", systemImage: "person.crop.circle") }
         }
     }
 }
