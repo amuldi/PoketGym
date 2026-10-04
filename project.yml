@@ -1,0 +1,37 @@
+name: MORU
+options:
+  bundleIdPrefix: com.moru
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  MORU:
+    type: application
+    platform: iOS
+    sources: [MORU]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moru.app
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: MORU
+        TARGETED_DEVICE_FAMILY: "1"
+  MORUTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: MORU
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moru.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MORU:
+    build:
+      targets: {MORU: all}
+    test:
+      targets: [MORUTests]
