@@ -13,7 +13,7 @@ final class HomeSummaryTests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
     }
 
-    // Wednesday 2026-09-30 → week is Mon 2026-09-28 ..< Mon 2026-10-05.
+    // Wednesday 2026-09-30 12:00 → window is 2026-09-23 12:00 ... 2026-09-30 12:00.
     private var now: Date { date(2026, 9, 30) }
 
     private func session(_ date: Date, _ entries: [(String, Double, Int)]) -> WorkoutSession {
@@ -22,11 +22,11 @@ final class HomeSummaryTests: XCTestCase {
         })
     }
 
-    func testWeeklyTotalsOnlyIncludeCurrentWeek() {
+    func testWeeklyTotalsOnlyIncludeLast7Days() {
         let sessions = [
-            session(date(2026, 9, 28, hour: 0), [("bench_press", 100, 10), ("bench_press", 100, 10)]), // Mon, in
-            session(date(2026, 9, 30), [("squat", 50, 10)]),                                          // Wed, in
-            session(date(2026, 9, 27, hour: 23), [("squat", 200, 10)]),                               // prev Sun, out
+            session(date(2026, 9, 23, hour: 13), [("bench_press", 100, 10), ("bench_press", 100, 10)]), // in
+            session(date(2026, 9, 30), [("squat", 50, 10)]),                                           // now, in
+            session(date(2026, 9, 23, hour: 11), [("squat", 200, 10)]),                                // >7 days, out
         ]
         let summary = HomeSummary(sessions: sessions, now: now, calendar: calendar)
         XCTAssertEqual(summary.weekSessionCount, 2)
