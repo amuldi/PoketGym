@@ -31,9 +31,19 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.moru.tests
         GENERATE_INFOPLIST_FILE: YES
+  MORUUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: MORU
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moru.uitests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   MORU:
     build:
       targets: {MORU: all}
     test:
-      targets: [MORUTests]
+      targets: [MORUTests, MORUUITests]

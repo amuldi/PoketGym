@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct RootTabView: View {
-    @State private var workoutStore = WorkoutStore()
+    @State private var workoutStore: WorkoutStore
+
+    init(store: WorkoutStore) {
+        _workoutStore = State(initialValue: store)
+    }
 
     var body: some View {
         TabView {
