@@ -5,7 +5,7 @@ final class MuscleBalanceTests: XCTestCase {
     private let date = Date(timeIntervalSince1970: 1_767_571_200)
 
     /// bench 100x10 + squat 100x10:
-    /// chest 1000, triceps 500, shoulder 400, quad 1000, glute 800, ham 400, abs 200 (total 4300)
+    /// chest 1000, triceps 500, shoulder 400, quad 1000, glute 800, ham 300, abs 200 (total 4200)
     private func benchAndSquatBalance() -> MuscleBalance {
         let sets = [WorkoutSet(exerciseID: "bench_press", weight: 100, reps: 10, date: date),
                     WorkoutSet(exerciseID: "squat", weight: 100, reps: 10, date: date)]
@@ -14,9 +14,9 @@ final class MuscleBalanceTests: XCTestCase {
 
     func testSharesSumToOneAndMatchHandComputedValues() {
         let b = benchAndSquatBalance()
-        XCTAssertEqual(b.totalLoad, 4300, accuracy: 0.001)
-        XCTAssertEqual(b.shares[.chest] ?? 0, 1000.0 / 4300, accuracy: 1e-9)
-        XCTAssertEqual(b.shares[.abs] ?? 0, 200.0 / 4300, accuracy: 1e-9)
+        XCTAssertEqual(b.totalLoad, 4200, accuracy: 0.001)
+        XCTAssertEqual(b.shares[.chest] ?? 0, 1000.0 / 4200, accuracy: 1e-9)
+        XCTAssertEqual(b.shares[.abs] ?? 0, 200.0 / 4200, accuracy: 1e-9)
         XCTAssertEqual(b.shares.values.reduce(0, +), 1, accuracy: 1e-9)
         XCTAssertNil(b.shares[.back])
     }
@@ -38,12 +38,12 @@ final class MuscleBalanceTests: XCTestCase {
 
         let upperLower = try XCTUnwrap(b.comparison(.upperLower))
         XCTAssertEqual(upperLower.lhsLoad, 1900, accuracy: 0.001)
-        XCTAssertEqual(upperLower.rhsLoad, 2200, accuracy: 0.001) // 1000 + 800 + 400 (abs excluded)
-        XCTAssertEqual(upperLower.ratio ?? 0, 1900.0 / 2200, accuracy: 1e-9)
+        XCTAssertEqual(upperLower.rhsLoad, 2100, accuracy: 0.001) // 1000 + 800 + 300 (abs excluded)
+        XCTAssertEqual(upperLower.ratio ?? 0, 1900.0 / 2100, accuracy: 1e-9)
 
         let quadHam = try XCTUnwrap(b.comparison(.quadricepsHamstring))
-        XCTAssertEqual(quadHam.ratio ?? 0, 2.5, accuracy: 1e-9)
-        XCTAssertEqual(quadHam.lhsShare ?? 0, 1000.0 / 1400, accuracy: 1e-9)
+        XCTAssertEqual(quadHam.ratio ?? 0, 1000.0 / 300, accuracy: 1e-9)
+        XCTAssertEqual(quadHam.lhsShare ?? 0, 1000.0 / 1300, accuracy: 1e-9)
     }
 
     func testEmptyLoads() {
