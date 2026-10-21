@@ -97,6 +97,21 @@ final class PoketGymUITests: XCTestCase {
         screenshot(app, "home-after")
     }
 
+    /// Every share template can be picked by tapping its thumbnail, not just the name under it.
+    func testShareTemplatesCanBeSelected() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_SCREEN": "share"]
+        app.launch()
+        for name in ["포스터", "영수증", "매거진", "근육", "폴라로이드", "클래식"] {
+            let tile = app.buttons["share.template.\(name)"]
+            XCTAssertTrue(tile.waitForExistence(timeout: 5), name)
+            if !tile.isHittable { app.scrollViews.containing(.button, identifier: "share.template.클래식").firstMatch.swipeLeft() }
+            tile.tap()
+            XCTAssertTrue(tile.isSelected, "\(name) should be selected after tapping its thumbnail")
+        }
+        screenshot(app, "share-templates")
+    }
+
     func testPhysicalLevelFromManualEntry() {
         let app = XCUIApplication()
         app.launch()

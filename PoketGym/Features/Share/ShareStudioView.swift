@@ -165,9 +165,13 @@ struct ShareStudioView: View {
                             Text(option.rawValue).font(.system(size: 11, weight: .bold)).lineLimit(1).fixedSize()
                                 .opacity(template == option ? 1 : 0.6)
                         }
+                        // The thumbnail ignores touches (it is a live canvas), so give the whole tile a hit area;
+                        // without it only the small name under the thumbnail responded.
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(option.rawValue) 템플릿")
+                    .accessibilityAddTraits(template == option ? .isSelected : [])
                     .accessibilityIdentifier("share.template.\(option.rawValue)")
                 }
                 Button { style.darkText.toggle() } label: {
