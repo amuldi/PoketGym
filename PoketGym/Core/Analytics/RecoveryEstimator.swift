@@ -16,6 +16,25 @@ enum RecoveryStatus: String, CaseIterable, Sendable {
         case .noRecentStimulus: "최근 자극 없음"
         }
     }
+
+    /// Hue on the recovery map, kept apart from the heat color used for training intensity:
+    /// coral when tired, amber while recovering, blue once recovered.
+    var hex: UInt32 {
+        switch self {
+        case .fatigued: 0xEB5D56
+        case .recovering: 0xD9A441
+        case .recovered, .noRecentStimulus: 0x708CB2
+        }
+    }
+
+    /// How strongly the map paints the muscle: tired muscles loudest, recovered ones faint.
+    var mapIntensity: MuscleIntensity {
+        switch self {
+        case .fatigued: .high
+        case .recovering: .moderate
+        case .recovered, .noRecentStimulus: .low
+        }
+    }
 }
 
 /// Estimated Recovery for one muscle.
@@ -99,5 +118,35 @@ struct RecoveryEstimator: Sendable {
         if readiness >= recoveredThreshold { return .recovered }
         if readiness >= recoveringThreshold { return .recovering }
         return .fatigued
+    }
+}
+
+/// One-line conclusion for the recovery map: the most tired muscle and the overall recovery.
+struct RecoverySummary: Sendable, Equatable {
+    /// Muscles trained within the lookback window, most tired first.
+    let trained: [MuscleRecovery]
+
+    init(_ recoveries: [MuscleRecovery]) {
+        trained = recoveries.filter { $0.status != .noRecentStimulus }.sorted { $0.readiness < $1.readiness }
+    }
+
+    /// Mean readiness of the trained muscles; nil with nothing trained.
+    var overall: Double? {
+        trained.isEmpty ? nil : trained.map(\.readiness).reduce(0, +) / Double(trained.count)
+    }
+
+    var mostTired: MuscleRecovery? { trained.first.flatMap { $0.status == .recovered ? nil : $0 } }
+
+    /// "삼두가 가장 지쳐 있어요" / "모든 부위가 회복됐어요" / "최근 4주 운동 기록이 없어요".
+    var headline: String {
+        guard !trained.isEmpty else { return "최근 4주 운동 기록이 없어요" }
+        guard let muscle = mostTired?.muscle else { return "모든 부위가 회복됐어요" }
+        return "\(muscle.displayName)\(Self.subjectParticle(muscle.displayName)) 가장 지쳐 있어요"
+    }
+
+    /// 이/가 after a Korean word, by whether its last syllable has a final consonant.
+    static func subjectParticle(_ word: String) -> String {
+        guard let scalar = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return "이" }
+        return (scalar.value - 0xAC00) % 28 == 0 ? "가" : "이"
     }
 }

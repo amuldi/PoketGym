@@ -217,6 +217,17 @@ final class WorkoutStore {
         persist { try $0.saveReview(review) }
     }
 
+    /// Saves the day sheet's one-line note; blank text clears it.
+    func setMemo(_ text: String, for sessionID: UUID) {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var review = reviews[sessionID] ?? SessionReview(sessionID: session.id, date: session.date)
+        guard review.memo != (trimmed.isEmpty ? nil : trimmed) else { return }
+        review.memo = trimmed.isEmpty ? nil : trimmed
+        reviews[sessionID] = review
+        persist { try $0.saveReview(review) }
+    }
+
     func dismissCompletion() {
         pendingCompletion = nil
     }

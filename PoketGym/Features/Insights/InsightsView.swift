@@ -85,12 +85,20 @@ private struct TodayPage: View {
                 Text("모든 부위가 회복됐어요").font(PGFont.bodyBold).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             } else {
                 HStack(spacing: 14) {
-                    MuscleFigure(levels: Dictionary(uniqueKeysWithValues: recovering.map { ($0.muscle, $0.status == .fatigued ? MuscleIntensity.high : .moderate) }),
-                                 height: 118)
+                    MuscleFigure(levels: Dictionary(uniqueKeysWithValues: recovering.map { ($0.muscle, $0.status.mapIntensity) }),
+                                 height: 118,
+                                 colors: Dictionary(uniqueKeysWithValues: recovering.map { ($0.muscle, Color(hex: $0.status.hex)) }))
                     VStack(spacing: 10) {
                         ForEach(recovering.prefix(4)) { r in
-                            PGMeter(title: r.muscle.displayName, value: r.status.displayName, fraction: 1 - r.readiness,
-                                    opacity: r.status == .fatigued ? 1 : 0.65)
+                            VStack(spacing: 5) {
+                                HStack {
+                                    Text(r.muscle.displayName).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                                    Spacer(minLength: 6)
+                                    Text(RecoveryMapCard.percent(r.readiness)).font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
+                                }
+                                PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
@@ -213,13 +221,7 @@ private struct TrainingPage: View {
                         Spacer()
                         Text(names.last ?? "").font(.system(size: 12, weight: .bold))
                     }
-                    GeometryReader { proxy in
-                        HStack(spacing: 3) {
-                            Capsule().fill(theme.cardBar).frame(width: max(proxy.size.width * share - 1.5, 4))
-                            Capsule().fill(.primary.opacity(0.25))
-                        }
-                    }
-                    .frame(height: 8)
+                    PGBlockBar(fraction: share, color: theme.cardBar)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -266,6 +268,7 @@ private struct BodyPage: View {
     }
 
     var body: some View {
+        RecoveryMapCard(store: store)
         muscleCard
         BodyTrendCard(store: store)
         conditionCard
