@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// After finishing a workout: check-in questions, one reveal per sticker earned, then the result.
+/// After finishing a workout: check-in questions, a sticker pack to tear open, one reveal per
+/// sticker inside (lifetime milestones last), then the result.
 struct PostWorkoutView: View {
     @Environment(\.theme) private var theme
     let completion: WorkoutCompletion
     let store: WorkoutStore
 
-    private enum Stage: Equatable { case survey, reveal(Int), result }
+    private enum Stage: Equatable { case survey, pack, reveal(Int), result }
 
     @State private var stage: Stage = .survey
     @State private var answers: [Int] = []
@@ -16,6 +17,7 @@ struct PostWorkoutView: View {
         self.store = store
         #if DEBUG
         switch ProcessInfo.processInfo.environment["PG_STAGE"] {
+        case "pack": _stage = State(initialValue: .pack)
         case "reveal": _stage = State(initialValue: .reveal(0))
         case "result": _stage = State(initialValue: .result)
         default: break
@@ -39,6 +41,9 @@ struct PostWorkoutView: View {
                            onAnswer: answer, onSkip: skip)
                     .id(answers.count)
                     .transition(.push(from: .trailing))
+            case .pack:
+                StickerPackView(awards: awards) { stage = .reveal(0) }
+                    .transition(.opacity)
             case .reveal(let index):
                 StickerRevealView(award: awards[index], position: index + 1, count: awards.count,
                                   sessionKg: completion.session.volume) { next(after: index) }
@@ -66,7 +71,7 @@ struct PostWorkoutView: View {
         afterSurvey()
     }
 
-    private func afterSurvey() { stage = awards.isEmpty ? .result : .reveal(0) }
+    private func afterSurvey() { stage = awards.isEmpty ? .result : .pack }
 
     private func next(after index: Int) { stage = index + 1 < awards.count ? .reveal(index + 1) : .result }
 }
@@ -156,6 +161,113 @@ private struct SurveyPage: View {
                 .font(.system(size: 14, weight: .bold)).lineLimit(1)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Sticker pack
+
+/// A sealed foil pack holding every sticker of the workout. Tap or swipe across to tear the top
+/// strip off; the stickers then come out one at a time.
+private struct StickerPackView: View {
+    @Environment(\.theme) private var theme
+    let awards: [StickerAward]
+    let onOpen: () -> Void
+
+    @State private var torn = false
+    @State private var shine = false
+
+    private var hasLifetime: Bool { awards.contains { $0.band == .lifetime } }
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [theme.accentColor.opacity(0.22), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 10, endRadius: 360)
+                .ignoresSafeArea()
+            VStack(spacing: 22) {
+                Text("오늘의 스티커 팩").font(PGFont.label).muted()
+                pack
+                VStack(spacing: 6) {
+                    Text("\(awards.count)장 들어 있어요").font(.system(size: 18, weight: .bold))
+                    Text(bandsLine).font(.system(size: 12)).muted()
+                }
+                Spacer()
+                Text(torn ? " " : "눌러서 뜯기").font(.system(size: 12)).muted().padding(.bottom, 30)
+            }
+            .padding(.top, 90)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { tear() }
+        .gesture(DragGesture(minimumDistance: 20).onEnded { if abs($0.translation.width) > 40 { tear() } })
+        .sensoryFeedback(.impact(weight: .heavy), trigger: torn)
+        .onAppear { withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { shine = true } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("스티커 팩, \(awards.count)장")
+        .accessibilityHint("두 번 눌러서 뜯기")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("pack")
+    }
+
+    /// "운동 1회 · 한 번에 든 무게 · 평생 누적" in reveal order.
+    private var bandsLine: String {
+        var seen = Set<StickerBook.Band>()
+        return awards.map(\.band).filter { seen.insert($0).inserted }.map(\.displayName).joined(separator: "  ")
+    }
+
+    private var pack: some View {
+        let foil = LinearGradient(colors: hasLifetime ? [Color(hex: 0xC9A84C), Color(hex: 0xF3E3A6), Color(hex: 0xB08C3A)]
+                                                      : [Color(hex: 0x9AA5B1), Color(hex: 0xDDE3E8), Color(hex: 0x8D99A6)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        return ZStack(alignment: .top) {
+            // Body of the pack.
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(foil)
+                .overlay {
+                    LinearGradient(colors: [.clear, .white.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 70).rotationEffect(.degrees(20))
+                        .offset(x: shine ? 120 : -120)
+                        .blendMode(.screen)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    VStack(spacing: 8) {
+                        if let first = awards.first {
+                            Image(first.sticker.imageName).renderingMode(.template).resizable().scaledToFit()
+                                .foregroundStyle(.black.opacity(0.55)).frame(width: 120, height: 96)
+                                .overlay(Text("?").font(PGFont.display(40)).foregroundStyle(.white.opacity(0.85)))
+                        }
+                        Text("PokétGym").font(PGFont.script(22)).foregroundStyle(.black.opacity(0.7))
+                        Text(hasLifetime ? "LEGENDARY" : "STICKERS").font(.system(size: 10, weight: .black)).tracking(3)
+                            .foregroundStyle(.black.opacity(0.55))
+                    }
+                    .padding(.top, 20)
+                }
+                .offset(y: torn ? 420 : 0)
+                .opacity(torn ? 0 : 1)
+            // Crimped top strip that tears away.
+            ZStack {
+                Rectangle().fill(foil)
+                HStack(spacing: 4) { ForEach(0..<18, id: \.self) { _ in Capsule().fill(.black.opacity(0.12)).frame(width: 3, height: 14) } }
+            }
+            .frame(height: 30)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(.black.opacity(0.25)).frame(height: 1)
+                    .mask(HStack(spacing: 3) { ForEach(0..<40, id: \.self) { _ in Rectangle().frame(width: 3) } })
+            }
+            .rotationEffect(.degrees(torn ? -24 : 0), anchor: .leading)
+            .offset(x: torn ? 260 : 0, y: torn ? -160 : 0)
+            .opacity(torn ? 0 : 1)
+        }
+        .frame(width: 200, height: 280)
+        .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+        .rotationEffect(.degrees(-3))
+    }
+
+    private func tear() {
+        guard !torn else { return }
+        withAnimation(.easeIn(duration: 0.45)) { torn = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(520))
+            onOpen()
+        }
     }
 }
 
@@ -275,6 +387,7 @@ struct WorkoutResultView: View {
                     nextStickerCard
                     otherAwards
                     records
+                    nextWorkout
                     analysis
                     Text(EstimateDisclaimer.general).font(.system(size: 11)).muted().padding(.top, 6)
                 }
@@ -356,7 +469,7 @@ struct WorkoutResultView: View {
                 SilhouetteFill(progress: completion.weekTotalKg / next, onCard: true).frame(width: 26, height: 40)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("다음 스티커").font(PGFont.label).muted()
+                        Text("다음 주간 스티커까지").font(PGFont.label).muted()
                         Spacer()
                         Text((next - completion.weekTotalKg).kgText).font(.system(size: 12, weight: .bold))
                     }
@@ -405,6 +518,36 @@ struct WorkoutResultView: View {
                 }
             }
             .pgCard()
+        }
+    }
+
+    /// What to try next time per exercise, from today's sets and the effort answer.
+    @ViewBuilder
+    private var nextWorkout: some View {
+        let advice = ProgressionAdvisor(exercises: ExerciseLibrary.byID)
+            .suggestions(after: completion.session, sessions: store.sessions, reviews: store.reviews)
+        if !advice.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("다음 운동 제안").font(PGFont.label).muted().padding(.bottom, 6)
+                ForEach(Array(advice.enumerated()), id: \.element.id) { index, a in
+                    if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: a.kind == .hold ? "equal" : "arrow.up.right").font(.system(size: 11, weight: .black))
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.exercise(id: a.exerciseID)?.displayName ?? a.exerciseID).font(.system(size: 13)).lineLimit(1).muted()
+                            Text(a.headline).font(.system(size: 15, weight: .bold))
+                            Text(a.reason).font(.system(size: 11)).muted()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 8)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .pgCard()
+            .accessibilityIdentifier("result.nextWorkout")
         }
     }
 

@@ -68,13 +68,16 @@ struct SessionReview: Identifiable, Hashable, Sendable {
     let date: Date
     var survey: ConditionSurvey?
     var stickerIDs: [String]
+    /// One-line diary note written on the calendar day sheet.
+    var memo: String?
 
     var id: UUID { sessionID }
 
-    init(sessionID: UUID, date: Date, survey: ConditionSurvey? = nil, stickerIDs: [String] = []) {
+    init(sessionID: UUID, date: Date, survey: ConditionSurvey? = nil, stickerIDs: [String] = [], memo: String? = nil) {
         self.sessionID = sessionID
         self.date = date
         self.survey = survey
         self.stickerIDs = stickerIDs
+        self.memo = memo
     }
 }

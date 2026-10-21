@@ -11,6 +11,9 @@ struct MuscleFigure: View {
     var sides: [Side] = [.front, .back]
     /// Height of one body in points; width follows the 2:3 image ratio.
     var height: CGFloat = 120
+    /// Per-muscle hue for maps that show a state rather than intensity (the recovery map).
+    /// Muscles not listed keep the one heat color.
+    var colors: [Muscle: Color] = [:]
 
     static let frontMuscles: [Muscle] = [.chest, .shoulder, .biceps, .abs, .quadriceps, .calf]
     static let backMuscles: [Muscle] = [.back, .shoulder, .triceps, .glute, .hamstring, .calf]
@@ -66,7 +69,7 @@ struct MuscleFigure: View {
             ForEach(muscles, id: \.self) { muscle in
                 if let level = levels[muscle], level != .none {
                     Image("Body/mask_\(side.rawValue)_\(muscle.rawValue)").resizable().renderingMode(.template).scaledToFit()
-                        .foregroundStyle(Color(hex: 0xFF4A2E))
+                        .foregroundStyle(colors[muscle] ?? Color(hex: 0xFF4A2E))
                         .opacity(Self.opacity(level))
                         .blur(radius: blur)
                 }

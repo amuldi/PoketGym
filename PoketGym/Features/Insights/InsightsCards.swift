@@ -277,3 +277,53 @@ struct BodyTrendCard: View {
         }
     }
 }
+
+/// Conclusion first: the most tired muscle and overall recovery in one line, then the body colored
+/// by recovery state (coral, amber, blue; never the heat color), then each trained muscle as blocks.
+struct RecoveryMapCard: View {
+    let store: WorkoutStore
+
+    var body: some View {
+        let summary = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("회복 지도").font(PGFont.label).muted()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(summary.headline).font(PGFont.question)
+                    .accessibilityIdentifier("recovery.headline")
+                if let overall = summary.overall {
+                    Text("전체 회복 \(Self.percent(overall))").font(.system(size: 13, weight: .bold)).monospacedDigit().muted()
+                }
+            }
+            if !summary.trained.isEmpty {
+                MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
+                             height: 170,
+                             colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
+                    .frame(maxWidth: .infinity)
+                HStack(spacing: 14) {
+                    ForEach([RecoveryStatus.fatigued, .recovering, .recovered], id: \.self) { status in
+                        HStack(spacing: 5) {
+                            Circle().fill(Color(hex: status.hex)).frame(width: 9, height: 9)
+                            Text(status.displayName).font(.system(size: 11, weight: .bold))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                VStack(spacing: 9) {
+                    ForEach(summary.trained) { r in
+                        HStack(spacing: 10) {
+                            Text(r.muscle.displayName).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                                .frame(width: 58, alignment: .leading)
+                            PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
+                            Text(Self.percent(r.readiness)).font(.system(size: 12, weight: .bold)).monospacedDigit()
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .pgCard()
+    }
+
+    static func percent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded()))%" }
+}

@@ -58,7 +58,7 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
             if let effort = r.effort, let fatigue = r.fatigue, let condition = r.condition, let sleep = r.sleep {
                 survey = ConditionSurvey(effort: effort, fatigue: fatigue, condition: condition, sleep: sleep)
             }
-            return SessionReview(sessionID: r.sessionID, date: r.date, survey: survey, stickerIDs: r.stickerIDs)
+            return SessionReview(sessionID: r.sessionID, date: r.date, survey: survey, stickerIDs: r.stickerIDs, memo: r.memo)
         }
     }
 
@@ -101,6 +101,7 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
         record.fatigue = review.survey?.fatigue
         record.condition = review.survey?.condition
         record.sleep = review.survey?.sleep
+        record.memo = review.memo
         try context.save()
     }
 

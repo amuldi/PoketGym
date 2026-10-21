@@ -250,6 +250,33 @@ struct PGSegment<Value: Hashable>: View {
     }
 }
 
+/// Gauge drawn as ten blocks, for values that describe a state (recovery, balance) rather than an
+/// amount, so the level reads at a glance by counting blocks.
+struct PGBlockBar: View {
+    @Environment(\.theme) private var theme
+    let fraction: Double
+    /// Fill color; nil uses the progress color, or coral when the value is low (under 40%).
+    var color: Color? = nil
+    var blocks = 10
+    var onCard = true
+
+    static let coral = Color(hex: 0xEB5D56)
+
+    var body: some View {
+        let lit = Int((min(max(fraction, 0), 1) * Double(blocks)).rounded())
+        let fill = color ?? (fraction < 0.4 ? Self.coral : (onCard ? theme.cardBar : theme.bgBar))
+        HStack(spacing: 2) {
+            ForEach(0..<blocks, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(i < lit ? AnyShapeStyle(fill) : AnyShapeStyle(.primary.opacity(0.16)))
+            }
+        }
+        .frame(height: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue("\(Int((min(max(fraction, 0), 1) * 100).rounded()))퍼센트")
+    }
+}
+
 /// Muscle-load style bar: label left, value right, bar underneath.
 struct PGMeter: View {
     let title: String

@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Logging screen for the running workout, built to be read at a glance between sets:
 /// - time, volume and sets in big numbers across the top,
-/// - the chosen exercise opened as a card whose rows are edited in place and checked off one by one;
-///   the other exercises sit folded underneath,
+/// - how close the session is to a heavier sticker, as the logo silhouette filling up,
+/// - the chosen exercise opened as a card whose rows are checked off one by one; tapping a row's
+///   weight or reps opens the ruler sheet. The other exercises sit folded underneath,
 /// - a floating dock at the bottom shaped like the tab bar: one large "세트 완료" button and the rest
 ///   length, which turns into a rest countdown after every set.
 struct ActiveWorkoutView: View {
@@ -21,7 +22,7 @@ struct ActiveWorkoutView: View {
     @State private var showingPicker = false
     @State private var removing: String?
     @State private var rest: RestTimer?
-    @FocusState private var focus: Field?
+    @State private var editing: EditTarget?
     @AppStorage("restSeconds") private var restSeconds = 90
 
     struct SetDraft: Equatable, Identifiable {
@@ -35,12 +36,11 @@ struct ActiveWorkoutView: View {
         var length: TimeInterval
     }
 
-    /// The weight or reps field of one planned row.
-    enum Field: Hashable {
-        case weight(String, Int), reps(String, Int)
-
-        var exerciseID: String { switch self { case .weight(let id, _), .reps(let id, _): id } }
-        var offset: Int { switch self { case .weight(_, let i), .reps(_, let i): i } }
+    /// The planned row whose weight and reps the input sheet edits.
+    struct EditTarget: Identifiable, Hashable {
+        let exerciseID: String
+        let offset: Int
+        var id: String { "\(exerciseID).\(offset)" }
     }
 
     var body: some View {
@@ -50,6 +50,7 @@ struct ActiveWorkoutView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         stats(workout)
+                        stickerProgress(workout)
                         if workout.exerciseIDs.isEmpty {
                             emptyState
                         } else {
@@ -74,12 +75,7 @@ struct ActiveWorkoutView: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .animation(.snappy, value: rest)
         .animation(.snappy, value: selected)
-        .onChange(of: focus) { _, field in
-            guard let field else { return }
-            selected = field.exerciseID
-            current[field.exerciseID] = field.offset
-        }
-        .toolbar { ToolbarItemGroup(placement: .keyboard) { keyboardBar } }
+        .sheet(item: $editing) { target in inputSheet(target) }
         #if DEBUG
         // Design review: PG_REST=84 opens with that many seconds of rest left.
         .task {
@@ -231,7 +227,7 @@ struct ActiveWorkoutView: View {
         let pending = plan(for: id)
         let total = done + pending.count
         let finished = total > 0 && pending.isEmpty
-        return Button { focus = nil; selected = id } label: {
+        return Button { selected = id } label: {
             HStack(spacing: 12) {
                 figure(exercise, height: 34)
                 VStack(alignment: .leading, spacing: 3) {
@@ -279,6 +275,9 @@ struct ActiveWorkoutView: View {
                 }
                 .accessibilityLabel("종목 메뉴")
                 .accessibilityIdentifier("workout.exerciseMenu")
+            }
+            if done.isEmpty, !pending.isEmpty, let advice = suggestion(for: id) {
+                adviceRow(advice, exerciseID: id, pending: pending)
             }
             HStack(spacing: Row.gap) {
                 Text("세트").frame(width: Row.number, alignment: .leading)
@@ -367,15 +366,12 @@ struct ActiveWorkoutView: View {
             Text("\(number + 1)").font(PGFont.display(17)).frame(width: Row.number, alignment: .leading)
                 .foregroundStyle(isCurrent ? AnyShapeStyle(progress) : AnyShapeStyle(.primary.opacity(0.5)))
             previousLabel(previous, number, isRecord: false)
-            field(.weight(id, offset), isCurrent: isCurrent, integer: false,
-                  value: Binding(get: { plan(for: id)[safe: offset]?.weight },
-                                 set: { v in setDraft(id, offset) { $0.weight = v.map { max($0, 0) } } }))
+            let draft = plan(for: id)[safe: offset]
+            inputTile(SetInputSheet.format(draft?.weight ?? 0), id: id, offset: offset, isCurrent: isCurrent, kind: "weight")
                 .frame(width: Row.weight)
-            field(.reps(id, offset), isCurrent: isCurrent, integer: true,
-                  value: Binding(get: { plan(for: id)[safe: offset]?.reps.map(Double.init) },
-                                 set: { v in setDraft(id, offset) { $0.reps = v.map { max(Int($0), 1) } } }))
+            inputTile("\(draft?.reps ?? 0)", id: id, offset: offset, isCurrent: isCurrent, kind: "reps")
                 .frame(width: Row.reps)
-            Button { focus = nil; log(id, offset: offset) } label: { CheckCircle(state: isCurrent ? .current : .waiting) }
+            Button { log(id, offset: offset) } label: { CheckCircle(state: isCurrent ? .current : .waiting) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("세트 \(number + 1) 완료")
         }
@@ -399,23 +395,106 @@ struct ActiveWorkoutView: View {
             .background(progress.opacity(done ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    /// Editable weight or reps of a planned row. The current row's fields carry the ids UI tests use.
-    private func field(_ field: Field, isCurrent: Bool, integer: Bool, value: Binding<Double?>) -> some View {
-        let isWeight: Bool = { if case .weight = field { true } else { false } }()
-        let focused = focus == field
-        return TextField("0", value: value, format: .number.precision(integer ? .fractionLength(0) : .fractionLength(0...1)))
-            .keyboardType(integer ? .numberPad : .decimalPad)
-            .focused($focus, equals: field)
-            .multilineTextAlignment(.center)
-            .font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            .frame(height: Row.height)
-            .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                if focused { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(progress, lineWidth: 2) }
+    /// A planned row's weight or reps; tapping opens the ruler sheet for that row.
+    private func inputTile(_ value: String, id: String, offset: Int, isCurrent: Bool, kind: String) -> some View {
+        Button {
+            selected = id
+            current[id] = offset
+            editing = EditTarget(exerciseID: id, offset: offset)
+        } label: {
+            Text(value).font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity).frame(height: Row.height)
+                .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind == "weight" ? "무게 \(value)킬로" : "횟수 \(value)회")
+        .accessibilityHint("눌러서 바꾸기")
+        .accessibilityIdentifier(isCurrent ? "\(kind).tile.current" : "\(kind).tile.\(id).\(offset)")
+    }
+
+    private func inputSheet(_ target: EditTarget) -> some View {
+        let id = target.exerciseID, offset = target.offset
+        let exercise = store.exercise(id: id)
+        let done = store.activeWorkout?.sets(for: id) ?? []
+        let number = done.count + offset
+        let previous = previousSets(for: id)[safe: number] ?? done.last
+        return SetInputSheet(
+            title: "\(number + 1)세트",
+            exerciseName: exercise?.displayName ?? id,
+            isBarbell: exercise?.equipment == "barbell",
+            previous: previous,
+            weight: Binding(get: { plan(for: id)[safe: offset]?.weight ?? 0 },
+                            set: { v in setDraft(id, offset) { $0.weight = max(v, 0) } }),
+            reps: Binding(get: { plan(for: id)[safe: offset]?.reps ?? 1 },
+                          set: { v in setDraft(id, offset) { $0.reps = max(v, 1) } }))
+        .environment(\.theme, theme)
+        .preferredColorScheme(theme.colorScheme)
+    }
+
+    // MARK: Sticker progress
+
+    /// The logo silhouette fills as the session's total climbs toward the next sticker tier, so the
+    /// reward is visible while there is still a set left to do.
+    @ViewBuilder
+    private func stickerProgress(_ workout: ActiveWorkout) -> some View {
+        let volume = workout.sets.reduce(0) { $0 + $1.volume }
+        if !workout.exerciseIDs.isEmpty, let next = store.stickerBook.nextTier(.session, after: volume) {
+            let first = store.stickerBook.nextTier(.session, after: 0) == next
+            HStack(spacing: 12) {
+                SilhouetteFill(progress: volume / next).frame(width: 24, height: 36)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(first ? "첫 스티커까지" : "더 무거운 스티커까지").font(.system(size: 12, weight: .bold)).muted()
+                        Spacer()
+                        Text((next - volume).kgText).font(.system(size: 13, weight: .black)).monospacedDigit()
+                            .contentTransition(.numericText(value: volume))
+                    }
+                    PGBar(fraction: volume / next)
+                }
             }
-            .accessibilityLabel(isWeight ? "무게" : "횟수")
-            .accessibilityIdentifier(isCurrent ? (isWeight ? "weight.current" : "reps.current")
-                                               : "\(isWeight ? "weight" : "reps").\(field.exerciseID).\(field.offset)")
+            .animation(.snappy, value: volume)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("workout.stickerProgress")
+        }
+    }
+
+    // MARK: Progression
+
+    private func suggestion(for id: String) -> ProgressionSuggestion? {
+        let target = store.activeWorkout?.routineName.flatMap { name in store.routines.first { $0.name == name } }?.item(for: id)?.reps
+        return ProgressionAdvisor(exercises: ExerciseLibrary.byID)
+            .suggestion(for: id, sessions: store.sessions, reviews: store.reviews, targetReps: target)
+    }
+
+    /// "72.5kg 해 볼 만해요" with a one-tap apply that loads the suggested weight into every planned row.
+    private func adviceRow(_ advice: ProgressionSuggestion, exerciseID id: String, pending: [SetDraft]) -> some View {
+        let applied = advice.kind != .increase || pending.allSatisfy { $0.weight == advice.weight }
+        return HStack(spacing: 10) {
+            Image(systemName: advice.kind == .increase ? "arrow.up.right" : "equal").font(.system(size: 12, weight: .black))
+                .frame(width: 26, height: 26)
+                .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(advice.headline).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(advice.reason).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8).muted()
+            }
+            Spacer(minLength: 4)
+            if advice.kind == .increase {
+                Button {
+                    plans[id] = pending.map { SetDraft(weight: advice.weight, reps: $0.reps) }
+                } label: {
+                    Text(applied ? "적용됨" : "적용").font(.system(size: 12, weight: .bold)).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(.primary.opacity(applied ? 0.06 : 0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(applied)
+                .accessibilityIdentifier("workout.applyAdvice")
+            }
+        }
+        .padding(10)
+        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func prevText(_ previous: [WorkoutSet], _ index: Int) -> String {
@@ -426,28 +505,6 @@ struct ActiveWorkoutView: View {
 
     private func draftText(_ draft: SetDraft) -> String {
         "\((draft.weight ?? 0).formatted(.number.precision(.fractionLength(0...1))))kg × \(draft.reps ?? 0)"
-    }
-
-    /// Quick nudges above the keyboard: ±5 kg for weight, ±1 for reps.
-    @ViewBuilder
-    private var keyboardBar: some View {
-        if let field = focus {
-            let isWeight: Bool = { if case .weight = field { true } else { false } }()
-            let step: Double = isWeight ? 5 : 1
-            Button("-\(Int(step))") { nudge(field, by: -step) }.fontWeight(.bold)
-                .accessibilityLabel("\(isWeight ? "무게" : "횟수") \(Int(step)) 빼기")
-            Button("+\(Int(step))") { nudge(field, by: step) }.fontWeight(.bold)
-                .accessibilityLabel("\(isWeight ? "무게" : "횟수") \(Int(step)) 더하기")
-        }
-        Spacer()
-        Button("완료") { focus = nil }.fontWeight(.bold)
-    }
-
-    private func nudge(_ field: Field, by delta: Double) {
-        switch field {
-        case let .weight(id, offset): setDraft(id, offset) { $0.weight = max(($0.weight ?? 0) + delta, 0) }
-        case let .reps(id, offset): setDraft(id, offset) { $0.reps = max(($0.reps ?? 0) + Int(delta), 1) }
-        }
     }
 
     // MARK: Dock
@@ -502,7 +559,7 @@ struct ActiveWorkoutView: View {
         let pending = plan(for: id)
         let index = min(current[id] ?? 0, max(pending.count - 1, 0))
         if let draft = pending[safe: index] {
-            dockButton(id: "workout.checkSet", action: { focus = nil; log(id, offset: index) }) {
+            dockButton(id: "workout.checkSet", action: { log(id, offset: index) }) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(workout.sets(for: id).count + index + 1)세트 완료").font(.system(size: 18, weight: .black))
                     Text(draftText(draft)).font(.system(size: 13, weight: .bold)).opacity(0.75)

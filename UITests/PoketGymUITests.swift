@@ -46,13 +46,24 @@ final class PoketGymUITests: XCTestCase {
         app.searchFields.firstMatch.typeText("barbell full squat")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "바벨 풀 스쿼트")).firstMatch.tap()
 
+        // Weight and reps are set in the ruler sheet that opens from the row.
+        let weightTile = app.buttons["weight.tile.current"]
+        XCTAssertTrue(weightTile.waitForExistence(timeout: 5))
+        weightTile.tap()
         let weight = app.textFields["weight.current"]
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["plates"].exists, "barbell exercises show the plate loading")
         weight.tap()
         weight.clearAndType("100")
         let reps = app.textFields["reps.current"]
         reps.tap()
         reps.clearAndType("5")
+        screenshot(app, "set-input")
+        if app.buttons["setInput.hideKeyboard"].exists { app.buttons["setInput.hideKeyboard"].tap() }
+        app.buttons["setInput.done"].tap()
+        XCTAssertTrue(app.buttons["weight.tile.current"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["weight.tile.current"].label, "무게 100킬로")
+        XCTAssertEqual(app.buttons["reps.tile.current"].label, "횟수 5회")
         app.buttons["workout.checkSet"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["restBar"].waitForExistence(timeout: 3))
         screenshot(app, "workout")
@@ -66,6 +77,11 @@ final class PoketGymUITests: XCTestCase {
         app.buttons["좋음"].tap()
         app.buttons["6~7시간"].tap()
 
+        let pack = app.descendants(matching: .any)["pack"]
+        if pack.waitForExistence(timeout: 5) {
+            screenshot(app, "pack")
+            pack.tap()             // tear the pack open
+        }
         let reveal = app.descendants(matching: .any)["reveal"]
         if reveal.waitForExistence(timeout: 5) {
             screenshot(app, "reveal")

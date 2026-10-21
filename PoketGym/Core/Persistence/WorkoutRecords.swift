@@ -77,6 +77,7 @@ final class ReviewRecord {
     var condition: Int?
     var sleep: Int?
     var stickerIDs: [String]
+    var memo: String?
 
     init(sessionID: UUID, date: Date, stickerIDs: [String]) {
         self.sessionID = sessionID
