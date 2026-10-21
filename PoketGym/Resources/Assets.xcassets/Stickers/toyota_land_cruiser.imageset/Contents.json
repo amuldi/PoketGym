@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "toyota_land_cruiser.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

@@ -1,0 +1,813 @@
+import SwiftUI
+
+/// Logging screen for the running workout, built to be read at a glance between sets:
+/// - time, volume and sets in big numbers across the top,
+/// - the chosen exercise opened as a card whose rows are edited in place and checked off one by one;
+///   the other exercises sit folded underneath,
+/// - a floating dock at the bottom shaped like the tab bar: one large "세트 완료" button and the rest
+///   length, which turns into a rest countdown after every set.
+struct ActiveWorkoutView: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.surfaceStyle) private var surface
+    let store: WorkoutStore
+
+    /// Sets planned but not yet done, per exercise.
+    @State private var plans: [String: [SetDraft]] = [:]
+    /// The exercise on screen.
+    @State private var selected: String?
+    /// Which planned row the dock logs, per exercise.
+    @State private var current: [String: Int] = [:]
+    @State private var showingPicker = false
+    @State private var removing: String?
+    @State private var rest: RestTimer?
+    @FocusState private var focus: Field?
+    @AppStorage("restSeconds") private var restSeconds = 90
+
+    struct SetDraft: Equatable, Identifiable {
+        var id = UUID()
+        var weight: Double?
+        var reps: Int?
+    }
+
+    struct RestTimer: Equatable {
+        var end: Date
+        var length: TimeInterval
+    }
+
+    /// The weight or reps field of one planned row.
+    enum Field: Hashable {
+        case weight(String, Int), reps(String, Int)
+
+        var exerciseID: String { switch self { case .weight(let id, _), .reps(let id, _): id } }
+        var offset: Int { switch self { case .weight(_, let i), .reps(_, let i): i } }
+    }
+
+    var body: some View {
+        ZStack {
+            theme.bg.ignoresSafeArea()
+            if let workout = store.activeWorkout {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        stats(workout)
+                        if workout.exerciseIDs.isEmpty {
+                            emptyState
+                        } else {
+                            VStack(spacing: PGMetric.gap) {
+                                let focused = focusedID(workout)
+                                ForEach(workout.exerciseIDs, id: \.self) { id in
+                                    if id == focused { card(id, workout: workout) } else { folded(id, workout: workout) }
+                                }
+                                addExerciseButton
+                            }
+                        }
+                    }
+                    .padding(.horizontal, PGMetric.screenPadding)
+                    .padding(.top, 4).padding(.bottom, 24)
+                    .foregroundStyle(theme.text)
+                }
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .bottom, spacing: 0) { dock(workout) }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .animation(.snappy, value: rest)
+        .animation(.snappy, value: selected)
+        .onChange(of: focus) { _, field in
+            guard let field else { return }
+            selected = field.exerciseID
+            current[field.exerciseID] = field.offset
+        }
+        .toolbar { ToolbarItemGroup(placement: .keyboard) { keyboardBar } }
+        #if DEBUG
+        // Design review: PG_REST=84 opens with that many seconds of rest left.
+        .task {
+            if let left = ProcessInfo.processInfo.environment["PG_REST"].flatMap(Double.init) {
+                rest = RestTimer(end: .now.addingTimeInterval(left), length: Double(restSeconds))
+            }
+        }
+        #endif
+        .sheet(isPresented: $showingPicker) {
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(store.activeWorkout?.exerciseIDs ?? [])) { exercise in
+                try? store.addExercise(exercise.id)
+                selected = exercise.id
+            }
+        }
+        .confirmationDialog("이 종목을 뺄까요?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button("종목 빼기", role: .destructive) {
+                if let id = removing {
+                    store.removeExercise(id)
+                    plans[id] = nil
+                    if selected == id { selected = nil }
+                }
+                removing = nil
+            }
+            Button("취소", role: .cancel) { removing = nil }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.system(size: 18, weight: .bold)) }
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("접기")
+                .accessibilityIdentifier("workout.collapse")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(store.activeWorkout?.pausedAt == nil ? "운동 중" : "일시정지됨").font(.system(size: 11, weight: .bold)).muted()
+                Text(store.activeWorkout?.routineName ?? "자유 운동").font(PGFont.title).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let workout = store.activeWorkout {
+                let paused = workout.pausedAt != nil
+                Button { paused ? store.resumeWorkout() : store.pauseWorkout() } label: {
+                    PGIconView(icon: paused ? .play : .pause, size: 16)
+                        .frame(width: 44, height: 44)
+                        .background(.primary.opacity(0.1), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(paused ? "다시 시작" : "일시정지")
+                .accessibilityIdentifier(paused ? "workout.resume" : "workout.pause")
+            }
+            Button(action: finish) {
+                PGIconView(icon: .flag, size: 22)
+                    .frame(width: 54, height: 54)
+                    .foregroundStyle(theme.onActionFill)
+                    .background(theme.actionFill, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("운동 마치기")
+            .accessibilityIdentifier("workout.finish")
+        }
+        .padding(.leading, 8).padding(.trailing, PGMetric.screenPadding).padding(.vertical, 4)
+        .foregroundStyle(theme.text)
+        .background(theme.bg)
+    }
+
+    /// Saves straight away; a workout with no sets is dropped.
+    private func finish() {
+        if setCount == 0 {
+            store.cancelWorkout()
+            dismiss()
+        } else {
+            _ = try? store.finishWorkout()
+        }
+    }
+
+    private var setCount: Int { store.activeWorkout?.sets.count ?? 0 }
+
+    // MARK: Stats
+
+    private func stats(_ workout: ActiveWorkout) -> some View {
+        let planned = workout.exerciseIDs.reduce(0) { $0 + plan(for: $1).count }
+        let volume = workout.sets.reduce(0) { $0 + $1.volume }
+        return HStack(alignment: .top, spacing: 0) {
+            stat("시간") { WorkoutClock(workout: workout, size: 28).foregroundStyle(theme.bgBar) }
+            stat("볼륨") { PGNumber(value: volume.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 28) }
+            stat("세트") {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text("\(setCount)").font(PGFont.display(28))
+                    Text("/\(setCount + planned)").font(PGFont.display(16)).muted()
+                }
+                .monospacedDigit().lineLimit(1)
+            }
+        }
+        .padding(.top, 6).padding(.bottom, 14)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.text.opacity(0.12)).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func stat(_ title: String, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 11, weight: .bold)).muted()
+            value()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            PGIconView(icon: .dumbbell, size: 52).opacity(0.5)
+            Text("종목을 추가하면 시작해요").font(PGFont.bodyBold)
+            Text("첫 세트를 완료하면 시간이 흐르기 시작해요").font(.system(size: 12)).muted()
+            Button { showingPicker = true } label: { PGIconLabel(title: "종목 추가", icon: .plus) }
+                .buttonStyle(PGButtonStyle(height: 50))
+                .accessibilityIdentifier("workout.addExercise")
+                .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 40)
+    }
+
+    private var addExerciseButton: some View {
+        Button { showingPicker = true } label: {
+            PGIconLabel(title: "종목 추가", icon: .plus).font(PGFont.bodyBold)
+                .frame(maxWidth: .infinity).frame(height: 56)
+                .background(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityIdentifier("workout.addExercise")
+    }
+
+    // MARK: Exercises
+
+    private func focusedID(_ workout: ActiveWorkout) -> String? {
+        if let selected, workout.exerciseIDs.contains(selected) { return selected }
+        return workout.exerciseIDs.first { !plan(for: $0).isEmpty } ?? workout.exerciseIDs.first
+    }
+
+    /// An exercise that is not on screen: one line with its muscles and progress; tap to open it.
+    private func folded(_ id: String, workout: ActiveWorkout) -> some View {
+        let exercise = store.exercise(id: id)
+        let done = workout.sets(for: id).count
+        let pending = plan(for: id)
+        let total = done + pending.count
+        let finished = total > 0 && pending.isEmpty
+        return Button { focus = nil; selected = id } label: {
+            HStack(spacing: 12) {
+                figure(exercise, height: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(exercise?.displayName ?? id).font(PGFont.bodyBold).lineLimit(1)
+                    Text(finished ? "완료" : pending.first.map { "다음  \(draftText($0))" } ?? "세트 없음")
+                        .font(.system(size: 12)).lineLimit(1).muted()
+                }
+                Spacer(minLength: 8)
+                ProgressMark(done: done, total: total)
+            }
+        }
+        .buttonStyle(.plain)
+        .pgCard(padding: 12)
+        .accessibilityLabel("\(exercise?.displayName ?? id), \(done)/\(total)세트")
+        .accessibilityIdentifier("workout.tab.\(id)")
+    }
+
+    /// The exercise on screen: header, the set table and "세트 추가".
+    private func card(_ id: String, workout: ActiveWorkout) -> some View {
+        let exercise = store.exercise(id: id)
+        let done = workout.sets(for: id)
+        let pending = plan(for: id)
+        let previous = previousSets(for: id)
+        let prIndex = recordSetIndex(id, sets: done)
+        let currentIndex = min(current[id] ?? 0, max(pending.count - 1, 0))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                figure(exercise, height: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(exercise?.displayName ?? id).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    CheerLine(text: cheer(done: done, pending: pending, previous: previous, hasRecord: prIndex != nil))
+                }
+                Spacer(minLength: 4)
+                Menu {
+                    if !pending.isEmpty {
+                        Button { completeExercise(id) } label: { Label("남은 세트 모두 완료", systemImage: "checkmark.circle") }
+                            .accessibilityIdentifier("workout.completeExercise")
+                        Button { removeLastRow(id) } label: { Label("마지막 세트 빼기", systemImage: "minus.circle") }
+                            .accessibilityIdentifier("workout.removeSet")
+                    }
+                    Button(role: .destructive) { removing = id } label: { Label("종목 빼기", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold))
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .accessibilityLabel("종목 메뉴")
+                .accessibilityIdentifier("workout.exerciseMenu")
+            }
+            HStack(spacing: Row.gap) {
+                Text("세트").frame(width: Row.number, alignment: .leading)
+                Text("지난번").frame(maxWidth: .infinity, alignment: .leading)
+                Text("kg").frame(width: Row.weight)
+                Text("회").frame(width: Row.reps)
+                Color.clear.frame(width: Row.check, height: 1)
+            }
+            .font(.system(size: 11, weight: .bold)).lineLimit(1).muted()
+            .padding(.top, 4)
+            ForEach(Array(done.enumerated()), id: \.element.id) { index, set in
+                doneRow(number: index, previous: previous, set: set, isRecord: index == prIndex)
+            }
+            ForEach(Array(pending.enumerated()), id: \.offset) { offset, _ in
+                pendingRow(id, offset: offset, number: done.count + offset, previous: previous, isCurrent: offset == currentIndex)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("workout.row.\(id).\(offset)")
+            }
+            Button { addRow(id) } label: {
+                PGIconLabel(title: "세트 추가", icon: .plus, size: 14).font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(progress)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("workout.addSet")
+        }
+        .pgCard(padding: 16)
+    }
+
+    /// Progress and check color inside the exercise cards, picked against whatever the cards sit on.
+    private var progress: Color { surface == .flat ? theme.bgBar : theme.cardBar }
+
+    /// Muscle thumbnail in a fixed-width tile, so names line up whether it shows one body or two.
+    private func figure(_ exercise: Exercise?, height: CGFloat) -> some View {
+        Group {
+            if let exercise {
+                MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.figureSides, height: height)
+            } else {
+                PGIconView(icon: .dumbbell, size: height * 0.6).frame(height: height)
+            }
+        }
+        .frame(width: height * 1.5, height: height)
+        .padding(.horizontal, 6).padding(.vertical, 5)
+        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
+        if hasRecord { return "새 기록! 이 기세 그대로" }
+        if pending.isEmpty { return done.isEmpty ? "세트를 추가해 주세요" : "모든 세트 완료" }
+        if done.isEmpty {
+            guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "첫 기록을 남겨 볼까요" }
+            return "지난번 최고 \(best.weight.kgText)"
+        }
+        return pending.count == 1 ? "마지막 세트예요" : "\(pending.count)세트 남았어요"
+    }
+
+    // MARK: Set rows
+
+    /// Column widths shared by the header and every row.
+    private enum Row {
+        static let gap: CGFloat = 8
+        static let number: CGFloat = 24
+        static let weight: CGFloat = 76
+        static let reps: CGFloat = 58
+        static let check: CGFloat = 44
+        static let height: CGFloat = 48
+    }
+
+    private func doneRow(number: Int, previous: [WorkoutSet], set: WorkoutSet, isRecord: Bool) -> some View {
+        HStack(spacing: Row.gap) {
+            Text("\(number + 1)").font(PGFont.display(17)).frame(width: Row.number, alignment: .leading).muted()
+            previousLabel(previous, number, isRecord: isRecord)
+            valueTile(Text(set.weight.formatted(.number.precision(.fractionLength(0...1)))), done: true).frame(width: Row.weight)
+            valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
+            Button { editSet(set) } label: { CheckCircle(state: .done) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("세트 \(number + 1) 완료 취소")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("세트 \(number + 1), \(set.weight.formatted())킬로 \(set.reps)회, 완료")
+    }
+
+    private func pendingRow(_ id: String, offset: Int, number: Int, previous: [WorkoutSet], isCurrent: Bool) -> some View {
+        HStack(spacing: Row.gap) {
+            Text("\(number + 1)").font(PGFont.display(17)).frame(width: Row.number, alignment: .leading)
+                .foregroundStyle(isCurrent ? AnyShapeStyle(progress) : AnyShapeStyle(.primary.opacity(0.5)))
+            previousLabel(previous, number, isRecord: false)
+            field(.weight(id, offset), isCurrent: isCurrent, integer: false,
+                  value: Binding(get: { plan(for: id)[safe: offset]?.weight },
+                                 set: { v in setDraft(id, offset) { $0.weight = v.map { max($0, 0) } } }))
+                .frame(width: Row.weight)
+            field(.reps(id, offset), isCurrent: isCurrent, integer: true,
+                  value: Binding(get: { plan(for: id)[safe: offset]?.reps.map(Double.init) },
+                                 set: { v in setDraft(id, offset) { $0.reps = v.map { max(Int($0), 1) } } }))
+                .frame(width: Row.reps)
+            Button { focus = nil; log(id, offset: offset) } label: { CheckCircle(state: isCurrent ? .current : .waiting) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("세트 \(number + 1) 완료")
+        }
+        .opacity(isCurrent ? 1 : 0.75)
+        .contextMenu {
+            Button(role: .destructive) { removeRow(id, offset) } label: { Label("이 세트 빼기", systemImage: "minus.circle") }
+        }
+    }
+
+    private func previousLabel(_ previous: [WorkoutSet], _ index: Int, isRecord: Bool) -> some View {
+        HStack(spacing: 4) {
+            if isRecord { PRBadge() }
+            Text(prevText(previous, index)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.55)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func valueTile(_ text: Text, done: Bool) -> some View {
+        text.font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity).frame(height: Row.height)
+            .background(progress.opacity(done ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Editable weight or reps of a planned row. The current row's fields carry the ids UI tests use.
+    private func field(_ field: Field, isCurrent: Bool, integer: Bool, value: Binding<Double?>) -> some View {
+        let isWeight: Bool = { if case .weight = field { true } else { false } }()
+        let focused = focus == field
+        return TextField("0", value: value, format: .number.precision(integer ? .fractionLength(0) : .fractionLength(0...1)))
+            .keyboardType(integer ? .numberPad : .decimalPad)
+            .focused($focus, equals: field)
+            .multilineTextAlignment(.center)
+            .font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            .frame(height: Row.height)
+            .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                if focused { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(progress, lineWidth: 2) }
+            }
+            .accessibilityLabel(isWeight ? "무게" : "횟수")
+            .accessibilityIdentifier(isCurrent ? (isWeight ? "weight.current" : "reps.current")
+                                               : "\(isWeight ? "weight" : "reps").\(field.exerciseID).\(field.offset)")
+    }
+
+    private func prevText(_ previous: [WorkoutSet], _ index: Int) -> String {
+        guard index < previous.count else { return "-" }
+        let p = previous[index]
+        return "\(p.weight.formatted(.number.precision(.fractionLength(0...1))))kg × \(p.reps)"
+    }
+
+    private func draftText(_ draft: SetDraft) -> String {
+        "\((draft.weight ?? 0).formatted(.number.precision(.fractionLength(0...1))))kg × \(draft.reps ?? 0)"
+    }
+
+    /// Quick nudges above the keyboard: ±5 kg for weight, ±1 for reps.
+    @ViewBuilder
+    private var keyboardBar: some View {
+        if let field = focus {
+            let isWeight: Bool = { if case .weight = field { true } else { false } }()
+            let step: Double = isWeight ? 5 : 1
+            Button("-\(Int(step))") { nudge(field, by: -step) }.fontWeight(.bold)
+                .accessibilityLabel("\(isWeight ? "무게" : "횟수") \(Int(step)) 빼기")
+            Button("+\(Int(step))") { nudge(field, by: step) }.fontWeight(.bold)
+                .accessibilityLabel("\(isWeight ? "무게" : "횟수") \(Int(step)) 더하기")
+        }
+        Spacer()
+        Button("완료") { focus = nil }.fontWeight(.bold)
+    }
+
+    private func nudge(_ field: Field, by delta: Double) {
+        switch field {
+        case let .weight(id, offset): setDraft(id, offset) { $0.weight = max(($0.weight ?? 0) + delta, 0) }
+        case let .reps(id, offset): setDraft(id, offset) { $0.reps = max(($0.reps ?? 0) + Int(delta), 1) }
+        }
+    }
+
+    // MARK: Dock
+
+    /// Floating bar in the tab bar's shape. Between sets: the big action and the rest length.
+    /// After a set: the rest countdown and a button to skip it.
+    @ViewBuilder
+    private func dock(_ workout: ActiveWorkout) -> some View {
+        if let id = focusedID(workout) {
+            HStack(spacing: 10) {
+                if let rest {
+                    RestPanel(timer: rest, onAdjust: adjustRest, onDone: { self.rest = nil })
+                    dockCircle { Image(systemName: "xmark").font(.system(size: 18, weight: .bold)) } action: { self.rest = nil }
+                        .accessibilityLabel("휴식 건너뛰기")
+                        .accessibilityIdentifier("workout.skipRest")
+                } else {
+                    primaryAction(id, workout: workout)
+                    Menu {
+                        ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
+                            Button { restSeconds = seconds } label: {
+                                Label("휴식 \(seconds)초", systemImage: restSeconds == seconds ? "checkmark" : "timer")
+                            }
+                        }
+                    } label: {
+                        VStack(spacing: 1) {
+                            PGIconView(icon: .timer, size: 16)
+                            Text("\(restSeconds)").font(.system(size: 11, weight: .black)).monospacedDigit()
+                        }
+                        .frame(width: 54, height: 54)
+                        .foregroundStyle(dockInk)
+                        .background(dockFill, in: Circle())
+                        .overlay(Circle().stroke(theme.text.opacity(0.1), lineWidth: 1))
+                    }
+                    .accessibilityLabel("휴식 \(restSeconds)초")
+                    .accessibilityIdentifier("workout.restLength")
+                }
+            }
+            .transition(.opacity)
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+            .padding(.horizontal, PGMetric.screenPadding)
+            .padding(.top, 8).padding(.bottom, 2)
+            .background(
+                LinearGradient(colors: [theme.bg.opacity(0), theme.bg.opacity(0.92)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.5))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func primaryAction(_ id: String, workout: ActiveWorkout) -> some View {
+        let pending = plan(for: id)
+        let index = min(current[id] ?? 0, max(pending.count - 1, 0))
+        if let draft = pending[safe: index] {
+            dockButton(id: "workout.checkSet", action: { focus = nil; log(id, offset: index) }) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(workout.sets(for: id).count + index + 1)세트 완료").font(.system(size: 18, weight: .black))
+                    Text(draftText(draft)).font(.system(size: 13, weight: .bold)).opacity(0.75)
+                }
+            }
+        } else if let next = workout.exerciseIDs.first(where: { $0 != id && !plan(for: $0).isEmpty }) {
+            dockButton(id: "workout.nextExercise", action: { selected = next }) {
+                HStack(spacing: 8) {
+                    Text("다음 종목").font(.system(size: 13, weight: .bold)).opacity(0.75)
+                    Text(store.exercise(id: next)?.displayName ?? next).font(.system(size: 17, weight: .black))
+                }
+            }
+        } else {
+            dockButton(id: "workout.finishBottom", action: finish) {
+                PGIconLabel(title: "운동 마치기", icon: .flag, size: 18).font(.system(size: 18, weight: .black))
+            }
+        }
+    }
+
+    private func dockButton(id: String, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button(action: action) {
+            label().lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity).frame(height: 64)
+                // The accent, like every primary button, unless it vanishes into the background (LEMON's black on black).
+                .foregroundStyle(Color(hex: theme.textHex(on: dockAccent)))
+                .background(Color(hex: dockAccent), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private func dockCircle(@ViewBuilder label: () -> some View, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label()
+                .frame(width: 54, height: 54)
+                .foregroundStyle(dockInk)
+                .background(dockFill, in: Circle())
+                .overlay(Circle().stroke(theme.text.opacity(0.1), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The tab bar's fill: the card color, nudged toward the text color when the card matches the background.
+    private var dockFill: AnyShapeStyle {
+        theme.card == theme.background ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor)
+    }
+
+    private var dockInk: Color { theme.card == theme.background ? theme.text : theme.cardText }
+
+    private var dockAccent: UInt32 { Theme.contrast(theme.accent, theme.background) >= 1.5 ? theme.accent : theme.card }
+
+    // MARK: Plan
+
+    /// Planned rows for an exercise: what was set up here; else the routine's target sets and reps,
+    /// with last time's weights; else last time's sets (at least three).
+    private func plan(for id: String) -> [SetDraft] {
+        if let rows = plans[id] { return rows }
+        let done = store.activeWorkout?.sets(for: id) ?? []
+        let previous = previousSets(for: id)
+        let target = store.activeWorkout?.routineName.flatMap { name in store.routines.first { $0.name == name } }?.item(for: id)
+        let total = target?.sets ?? max(previous.count, 3)
+        guard done.count < total else { return [] }
+        return (done.count..<total).map { index in
+            let reference = index < previous.count ? previous[index] : (done.last ?? previous.last)
+            return SetDraft(weight: reference?.weight ?? 0, reps: target?.reps ?? reference?.reps ?? 10)
+        }
+    }
+
+    private func setDraft(_ id: String, _ offset: Int, _ change: (inout SetDraft) -> Void) {
+        var rows = plan(for: id)
+        guard rows.indices.contains(offset) else { return }
+        change(&rows[offset])
+        // A weight change carries to the sets after it, the way people actually load the bar.
+        for later in rows.indices where later > offset { rows[later].weight = rows[offset].weight }
+        plans[id] = rows
+    }
+
+    private func addRow(_ id: String) {
+        var rows = plan(for: id)
+        let last = rows.last ?? store.activeWorkout?.sets(for: id).last.map { SetDraft(weight: $0.weight, reps: $0.reps) } ?? SetDraft(weight: 0, reps: 10)
+        rows.append(SetDraft(weight: last.weight, reps: last.reps))
+        plans[id] = rows
+    }
+
+    private func removeLastRow(_ id: String) {
+        var rows = plan(for: id)
+        guard !rows.isEmpty else { return }
+        rows.removeLast()
+        plans[id] = rows
+    }
+
+    private func removeRow(_ id: String, _ offset: Int) {
+        var rows = plan(for: id)
+        guard rows.indices.contains(offset) else { return }
+        rows.remove(at: offset)
+        plans[id] = rows
+        current[id] = min(current[id] ?? 0, max(rows.count - 1, 0))
+    }
+
+    private func log(_ id: String, offset: Int) {
+        var rows = plan(for: id)
+        guard rows.indices.contains(offset) else { return }
+        let draft = rows[offset]
+        guard (try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1))) != nil else { return }
+        rows.remove(at: offset)
+        plans[id] = rows
+        current[id] = min(offset, max(rows.count - 1, 0))
+        rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
+    }
+
+    /// Logs every remaining planned row of one exercise.
+    private func completeExercise(_ id: String) {
+        for draft in plan(for: id) {
+            _ = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1))
+        }
+        plans[id] = []
+        rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
+    }
+
+    /// Takes a logged set back into the plan so it can be corrected.
+    private func editSet(_ set: WorkoutSet) {
+        var rows = plan(for: set.exerciseID)
+        store.removeSet(id: set.id)
+        rows.insert(SetDraft(weight: set.weight, reps: set.reps), at: 0)
+        plans[set.exerciseID] = rows
+        current[set.exerciseID] = 0
+        selected = set.exerciseID
+    }
+
+    /// Sets of the most recent finished session that included the exercise.
+    private func previousSets(for id: String) -> [WorkoutSet] {
+        store.sessions.lazy.map { $0.sets.filter { $0.exerciseID == id } }.first { !$0.isEmpty } ?? []
+    }
+
+    private func adjustRest(_ delta: TimeInterval) {
+        guard var current = rest else { return }
+        current.end = max(current.end.addingTimeInterval(delta), .now)
+        current.length = max(current.length + delta, 15)
+        rest = current
+    }
+
+    /// Index of the set that beats every earlier session's best estimated 1RM for the exercise, if any.
+    private func recordSetIndex(_ id: String, sets: [WorkoutSet]) -> Int? {
+        let analyzer = PersonalRecordAnalyzer(exercises: Dictionary(uniqueKeysWithValues: store.exercises.map { ($0.id, $0) }),
+                                              bodyweightKg: store.bodyCompositions.first?.weightKg)
+        guard let history = analyzer.records(for: store.sessions)[id]?.bestE1RM?.value else { return nil }
+        let scored = sets.enumerated().compactMap { i, s in analyzer.e1RM(of: s).map { (i, $0) } }
+        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 > history else { return nil }
+        return best.0
+    }
+}
+
+/// Elapsed workout time. Frozen while paused, and at 0:00 for an empty workout until its first set.
+struct WorkoutClock: View {
+    let workout: ActiveWorkout
+    var size: CGFloat = 15
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let waiting = workout.routineName == nil && workout.sets.isEmpty
+            let end = workout.pausedAt ?? context.date
+            let seconds = waiting ? 0 : Int(max(end.timeIntervalSince(workout.startDate), 0))
+            HStack(spacing: 5) {
+                if workout.pausedAt != nil { PGIconView(icon: .pause, size: size * 0.7) }
+                Text(seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                                     : String(format: "%d:%02d", seconds / 60, seconds % 60))
+                    .font(PGFont.display(size)).monospacedDigit().lineLimit(1)
+            }
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+private extension Theme {
+    /// Icon color on `cardBar`.
+    var onCardBar: Color { Theme.contrast(accent, card) >= 2.8 ? onAccent : cardColor }
+}
+
+private struct PRBadge: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text("PR").font(.system(size: 9, weight: .black))
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .foregroundStyle(theme.onCardBar)
+            .background(theme.cardBar, in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+/// Short status under the exercise name, in the progress color.
+private struct CheerLine: View {
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View {
+        Text(text).font(.system(size: 13, weight: .bold)).lineLimit(1).foregroundStyle(theme.cardBar)
+    }
+}
+
+/// Large round check at the end of a set row.
+private struct CheckCircle: View {
+    enum State { case done, current, waiting }
+    @Environment(\.theme) private var theme
+    let state: State
+
+    var body: some View {
+        Image(systemName: "checkmark").font(.system(size: 17, weight: .black))
+            .foregroundStyle(state == .done ? AnyShapeStyle(theme.onCardBar) : AnyShapeStyle(.primary.opacity(state == .current ? 0.7 : 0.3)))
+            .frame(width: 44, height: 44)
+            .background {
+                if state == .done { Circle().fill(theme.cardBar) } else { Circle().fill(.primary.opacity(0.08)) }
+            }
+            .overlay {
+                if state == .current { Circle().strokeBorder(theme.cardBar, lineWidth: 2) }
+            }
+            .contentShape(Circle())
+    }
+}
+
+/// "2/3" on a folded exercise; a filled check once every set is done.
+private struct ProgressMark: View {
+    @Environment(\.theme) private var theme
+    let done: Int
+    let total: Int
+
+    var body: some View {
+        if total > 0 && done == total {
+            Image(systemName: "checkmark").font(.system(size: 13, weight: .black))
+                .foregroundStyle(theme.onCardBar)
+                .frame(width: 30, height: 30).background(theme.cardBar, in: Circle())
+        } else {
+            ZStack {
+                Circle().stroke(.primary.opacity(0.14), lineWidth: 3)
+                Circle().trim(from: 0, to: total > 0 ? Double(done) / Double(total) : 0)
+                    .stroke(theme.cardBar, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(done)/\(total)").font(.system(size: 10, weight: .black)).monospacedDigit()
+            }
+            .frame(width: 38, height: 38)
+        }
+    }
+}
+
+/// Rest countdown that fills the dock after each set: a ring, the time left and ±30 s.
+private struct RestPanel: View {
+    @Environment(\.theme) private var theme
+    let timer: ActiveWorkoutView.RestTimer
+    let onAdjust: (TimeInterval) -> Void
+    let onDone: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let remaining = max(timer.end.timeIntervalSince(context.date), 0)
+            let fraction = timer.length > 0 ? remaining / timer.length : 0
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().stroke(ink.opacity(0.16), lineWidth: 5)
+                    Circle().trim(from: 0, to: fraction)
+                        .stroke(ring, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 0.25), value: fraction)
+                    PGIconView(icon: .timer, size: 16)
+                }
+                .frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(remaining == 0 ? "휴식 끝" : "휴식").font(.system(size: 11, weight: .bold)).opacity(Theme.mutedOpacity)
+                    Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                chip("-30초") { onAdjust(-30) }
+                chip("+30초") { onAdjust(30) }
+            }
+            .padding(.leading, 9).padding(.trailing, 10)
+            .frame(maxWidth: .infinity).frame(height: 64)
+            .foregroundStyle(ink)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
+            .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.5)); onDone() } }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("restBar")
+    }
+
+    private var flat: Bool { theme.card == theme.background }
+    private var fill: AnyShapeStyle { flat ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor) }
+    private var ink: Color { flat ? theme.text : theme.cardText }
+    private var ring: Color { flat ? theme.bgBar : theme.cardBar }
+
+    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 11).frame(height: 38)
+                .background(ink.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    static func format(_ seconds: TimeInterval) -> String {
+        let s = Int(seconds.rounded(.up))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}

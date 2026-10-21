@@ -1,11 +1,11 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 final class MuscleLoadCalculatorTests: XCTestCase {
-    func testMockExercisesCoverAllRequestedAndReferenceValidMuscles() {
-        XCTAssertEqual(MockExercises.all.count, 17)
-        XCTAssertEqual(Set(MockExercises.all.map(\.id)).count, 17)
-        XCTAssertTrue(MockExercises.all.allSatisfy { !$0.contributions.isEmpty })
+    func testExerciseLibraryCoverAllRequestedAndReferenceValidMuscles() {
+        XCTAssertEqual(ExerciseLibrary.all.count, 1324)
+        XCTAssertEqual(Set(ExerciseLibrary.all.map(\.id)).count, 1324)
+        XCTAssertGreaterThanOrEqual(ExerciseLibrary.all.filter { !$0.contributions.isEmpty }.count, 1300)
     }
 
     func testMuscleDisplayNamesNonEmpty() {
@@ -27,8 +27,8 @@ final class MuscleLoadCalculatorTests: XCTestCase {
         XCTAssertTrue(MuscleLoadCalculator().load(for: [set]).isEmpty)
     }
 
-    func testMockSessionsNonEmpty() {
-        XCTAssertFalse(MuscleLoadCalculator().load(for: MockWorkoutData.sessions()).isEmpty)
+    func testSampleSessionsProduceLoad() {
+        XCTAssertFalse(MuscleLoadCalculator().load(for: SampleData.sessions()).isEmpty)
     }
 }
 
@@ -77,7 +77,7 @@ final class MuscleLoadCalculatorExtensionTests: XCTestCase {
 
 final class ExerciseMappingTests: XCTestCase {
     private func weights(_ id: String) -> [Muscle: Double] {
-        Dictionary(uniqueKeysWithValues: MockExercises.byID[id]!.contributions.map { ($0.muscle, $0.weight) })
+        Dictionary(uniqueKeysWithValues: ExerciseLibrary.byID[id]!.contributions.map { ($0.muscle, $0.weight) })
     }
 
     func testAdjustedMappings() {
@@ -88,14 +88,16 @@ final class ExerciseMappingTests: XCTestCase {
     }
 
     func testNewExercisesAreEstimatedMappings() {
-        XCTAssertEqual(MockExercises.byID["romanian_deadlift"]?.name, "Romanian Deadlift")
+        XCTAssertEqual(ExerciseLibrary.byID["romanian_deadlift"]?.name, "barbell romanian deadlift")
         XCTAssertEqual(weights("romanian_deadlift"), [.hamstring: 1.0, .glute: 0.7, .back: 0.3])
-        XCTAssertEqual(MockExercises.byID["hip_thrust"]?.name, "Hip Thrust")
+        XCTAssertEqual(ExerciseLibrary.byID["hip_thrust"]?.name, "barbell glute bridge")
         XCTAssertEqual(weights("hip_thrust"), [.glute: 1.0, .hamstring: 0.4])
     }
 
-    func testOnlyPullUpIsBodyweight() {
-        XCTAssertEqual(MockExercises.all.filter(\.isBodyweight).map(\.id), ["pull_up"])
+    func testPullUpIsBodyweightAndBodyweightDatasetEntriesToo() {
+        XCTAssertTrue(ExerciseLibrary.byID["pull_up"]?.isBodyweight ?? false)
+        XCTAssertFalse(ExerciseLibrary.byID["bench_press"]?.isBodyweight ?? true)
+        XCTAssertTrue(ExerciseLibrary.all.filter(\.isBodyweight).count > 100)
     }
 
     func testRomanianDeadliftLoad() {

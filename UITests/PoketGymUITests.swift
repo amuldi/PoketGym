@@ -1,0 +1,126 @@
+import XCTest
+
+/// Core flow on a clean launch: start a workout, log a set, finish, answer the check-in,
+/// reach the result, and see the workout on the calendar day. Also visits every tab.
+@MainActor
+final class PoketGymUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func tab(_ app: XCUIApplication, _ id: String) {
+        let button = app.buttons["tab.\(id)"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "tab \(id)")
+        button.tap()
+    }
+
+    func testEveryTabOpens() {
+        let app = XCUIApplication()
+        app.launch()
+        for (id, marker) in [("home", "HOME"), ("routine", "ROUTINE"), ("insight", "INSIGHT"), ("mypage", "MY PAGE")] {
+            tab(app, id)
+            XCTAssertTrue(app.staticTexts[marker].waitForExistence(timeout: 5), marker)
+            screenshot(app, "tab-\(id)")
+        }
+    }
+
+    func testWorkoutFlowFromStartToResult() {
+        let app = XCUIApplication()
+        app.launch()
+        // Clear any workout left from an earlier run.
+        if app.buttons["miniWorkoutBar"].exists || app.buttons["tab.start"].label == "운동 이어하기" {
+            app.buttons["tab.start"].tap()
+            app.buttons["workout.finish"].tap()
+            let discard = app.buttons["기록 버리기"]
+            if discard.waitForExistence(timeout: 2) { discard.tap() }   // a workout without sets closes without asking
+            XCTAssertTrue(app.buttons["workout.finish"].waitForNonExistence(timeout: 5))
+        }
+        XCTAssertTrue(app.buttons["tab.start"].waitForExistence(timeout: 5))
+
+        app.buttons["tab.start"].tap()
+        XCTAssertTrue(app.buttons["start.empty"].waitForExistence(timeout: 5))
+        screenshot(app, "start-sheet")
+        app.buttons["start.empty"].tap()
+
+        XCTAssertTrue(app.buttons["workout.addExercise"].waitForExistence(timeout: 5))
+        app.buttons["workout.addExercise"].tap()
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("barbell full squat")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "바벨 풀 스쿼트")).firstMatch.tap()
+
+        let weight = app.textFields["weight.current"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        weight.tap()
+        weight.clearAndType("100")
+        let reps = app.textFields["reps.current"]
+        reps.tap()
+        reps.clearAndType("5")
+        app.buttons["workout.checkSet"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["restBar"].waitForExistence(timeout: 3))
+        screenshot(app, "workout")
+
+        app.buttons["workout.finish"].tap()
+
+        XCTAssertTrue(app.staticTexts["오늘 운동, 얼마나 힘들었나요?"].waitForExistence(timeout: 5))
+        screenshot(app, "survey")
+        app.buttons["힘들었어요"].tap()
+        app.buttons["괜찮았어요"].tap()
+        app.buttons["좋음"].tap()
+        app.buttons["6~7시간"].tap()
+
+        let reveal = app.descendants(matching: .any)["reveal"]
+        if reveal.waitForExistence(timeout: 5) {
+            screenshot(app, "reveal")
+            for _ in 0..<12 where reveal.waitForExistence(timeout: 1) {
+                reveal.tap()       // skip the animation, then continue to the next sticker or the result
+            }
+        }
+        XCTAssertTrue(app.staticTexts["awardPhrase"].waitForExistence(timeout: 5))
+        screenshot(app, "result")
+        app.buttons["result.done"].tap()
+
+        XCTAssertTrue(app.buttons["home.start"].waitForExistence(timeout: 5) || app.staticTexts["운동 완료"].waitForExistence(timeout: 5))
+        screenshot(app, "home-after")
+    }
+
+    func testPhysicalLevelFromManualEntry() {
+        let app = XCUIApplication()
+        app.launch()
+        tab(app, "mypage")
+        app.buttons["mypage.physical"].tap()
+        app.buttons["physical.manual"].tap()
+        app.buttons["남성"].tap()
+        let fields = app.textFields
+        for (i, value) in ["175", "72.4", "17.7"].enumerated() {
+            fields.element(boundBy: i).tap()
+            fields.element(boundBy: i).typeText(value)
+        }
+        XCTAssertTrue(app.staticTexts["골드"].waitForExistence(timeout: 3))
+        app.buttons["저장"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "69")).firstMatch.waitForExistence(timeout: 5))
+        screenshot(app, "physical")
+    }
+
+    func testThemeCanBeChanged() {
+        let app = XCUIApplication()
+        app.launch()
+        tab(app, "mypage")
+        app.buttons["mypage.settings"].tap()
+        app.staticTexts["테마"].firstMatch.tap()
+        let chip = app.buttons["theme.COBALT"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        XCTAssertTrue(chip.isSelected)
+        app.buttons["theme.MONO"].tap()
+    }
+}
+
+private extension XCUIElement {
+    /// Replaces whatever the field holds.
+    func clearAndType(_ text: String) {
+        if let current = value as? String, !current.isEmpty, current != "0" {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        } else {
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 1))
+        }
+        typeText(text)
+    }
+}

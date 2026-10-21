@@ -1,0 +1,526 @@
+import Foundation
+import Observation
+
+enum WorkoutLogError: Error, Equatable {
+    case workoutAlreadyActive
+    case noActiveWorkout
+    case unknownExercise
+    case invalidReps
+    case invalidWeight
+    case emptyRoutineName
+    case emptyRoutine
+    case implausibleBodyComposition
+}
+
+/// Result of finishing a workout, shown in the post-workout flow.
+struct WorkoutCompletion: Identifiable, Sendable {
+    let session: WorkoutSession
+    /// Sticker for this session's total (session band); nil when below the band.
+    let award: StickerAward?
+    /// Sticker for the heaviest single set weight (lift band: guns, swords, small animals).
+    let liftAward: StickerAward?
+    /// Stickers for weekly tiers (10 t+) that this session pushed the week's total past.
+    let weeklyAwards: [StickerAward]
+    /// Calendar-week (Mon-Sun) total including this session.
+    let weekTotalKg: Double
+    /// Extra stickers for lifetime-total milestones crossed by this session.
+    let milestoneAwards: [StickerAward]
+    let newRecords: [NewRecord]
+
+    var id: UUID { session.id }
+}
+
+/// Store for workout logging, history and routines.
+/// With a `WorkoutRepository` every change is saved immediately and restored on launch;
+/// without one (tests, previews) it is purely in-memory.
+@MainActor
+@Observable
+final class WorkoutStore {
+    /// Past sessions, newest first.
+    private(set) var sessions: [WorkoutSession]
+    private(set) var activeWorkout: ActiveWorkout?
+    private(set) var routines: [Routine]
+    /// Session ID -> post-workout check-in and stickers.
+    private(set) var reviews: [UUID: SessionReview] = [:]
+    /// Body-composition measurements, newest first.
+    private(set) var bodyCompositions: [BodyComposition] = []
+    /// Set by `finishWorkout()` until the post-workout flow is dismissed.
+    private(set) var pendingCompletion: WorkoutCompletion?
+    /// Latest Health app numbers; nil until the user connects Health.
+    private(set) var health: HealthMetrics?
+    /// Weekday (1 = Sunday ... 7 = Saturday) -> routine. Weekdays missing here are rest days once any day is planned.
+    private(set) var weekPlan: [Int: UUID] = [:]
+    /// `.weekday` pins a routine to each weekday; `.rotation` trains the routines in order, then rests.
+    private(set) var planMode: PlanMode = .weekday
+    /// Rest days after each full rotation (3-split + 1 rest).
+    private(set) var rotationRestDays = 1
+    /// Workouts from this day on count toward the rotation.
+    private(set) var rotationStart: Date = .distantPast
+    let stickerBook: StickerBook
+    let exercises: [Exercise]
+    private let exercisesByID: [String: Exercise]
+    @ObservationIgnored private let repository: (any WorkoutRepository)?
+    /// Last repository failure, if any (nil after the next successful save).
+    private(set) var persistenceError: Error?
+
+    init(sessions: [WorkoutSession] = SampleData.sessions(),
+         routines: [Routine] = SampleData.routines,
+         exercises: [Exercise] = ExerciseLibrary.all,
+         stickerBook: StickerBook = StickerBook(),
+         reviews: [SessionReview] = [],
+         bodyCompositions: [BodyComposition] = []) {
+        self.stickerBook = stickerBook
+        self.reviews = Dictionary(reviews.map { ($0.sessionID, $0) }, uniquingKeysWith: { _, new in new })
+        self.bodyCompositions = bodyCompositions.sorted { $0.date > $1.date }
+        self.sessions = sessions.sorted { $0.date > $1.date }
+        self.routines = routines
+        self.exercises = exercises
+        self.exercisesByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.repository = nil
+    }
+
+    /// Persistent store: seeds `seedSessions`/`seedRoutines` on first run only, then restores
+    /// sessions, routines and any in-progress workout from the repository.
+    init(repository: any WorkoutRepository,
+         seedSessions: [WorkoutSession] = SampleData.sessions(),
+         seedRoutines: [Routine] = SampleData.routines,
+         exercises: [Exercise] = ExerciseLibrary.all,
+         stickerBook: StickerBook = StickerBook()) {
+        self.stickerBook = stickerBook
+        self.exercises = exercises
+        self.exercisesByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.repository = repository
+        self.sessions = []
+        self.routines = []
+        do {
+            try repository.seedIfNeeded(sessions: seedSessions, routines: seedRoutines)
+            sessions = try repository.loadCompletedSessions().sorted { $0.date > $1.date }
+            routines = try repository.loadRoutines()
+            activeWorkout = try repository.loadActiveWorkout()
+            bodyCompositions = try repository.loadBodyCompositions()
+            weekPlan = WeekPlanStorage.load()
+            planMode = WeekPlanStorage.loadMode()
+            rotationRestDays = WeekPlanStorage.loadRestDays()
+            rotationStart = WeekPlanStorage.loadRotationStart()
+            reviews = Dictionary(try repository.loadReviews().map { ($0.sessionID, $0) }, uniquingKeysWith: { _, new in new })
+        } catch {
+            persistenceError = error
+        }
+    }
+
+    func exercise(id: String) -> Exercise? { exercisesByID[id] }
+
+    // MARK: - Logging
+
+    func startWorkout(exerciseIDs: [String] = [], routineName: String? = nil, now: Date = .now) throws {
+        guard activeWorkout == nil else { throw WorkoutLogError.workoutAlreadyActive }
+        guard exerciseIDs.allSatisfy({ exercisesByID[$0] != nil }) else { throw WorkoutLogError.unknownExercise }
+        activeWorkout = ActiveWorkout(startDate: now, routineName: routineName,
+                                      exerciseIDs: Self.uniqued(exerciseIDs), sets: [])
+        saveActiveWorkout()
+    }
+
+    func startWorkout(from routine: Routine, now: Date = .now) throws {
+        try startWorkout(exerciseIDs: routine.exerciseIDs, routineName: routine.name, now: now)
+    }
+
+    func addExercise(_ exerciseID: String) throws {
+        guard var workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
+        guard exercisesByID[exerciseID] != nil else { throw WorkoutLogError.unknownExercise }
+        guard !workout.exerciseIDs.contains(exerciseID) else { return }
+        workout.exerciseIDs.append(exerciseID)
+        activeWorkout = workout
+        saveActiveWorkout()
+    }
+
+    func removeExercise(_ exerciseID: String) {
+        guard var workout = activeWorkout else { return }
+        workout.exerciseIDs.removeAll { $0 == exerciseID }
+        workout.sets.removeAll { $0.exerciseID == exerciseID }
+        activeWorkout = workout
+        saveActiveWorkout()
+    }
+
+    @discardableResult
+    func addSet(exerciseID: String, weight: Double, reps: Int, now: Date = .now) throws -> WorkoutSet {
+        guard var workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
+        guard exercisesByID[exerciseID] != nil else { throw WorkoutLogError.unknownExercise }
+        guard reps > 0 else { throw WorkoutLogError.invalidReps }
+        guard weight >= 0, weight.isFinite else { throw WorkoutLogError.invalidWeight }
+        let set = WorkoutSet(exerciseID: exerciseID, weight: weight, reps: reps, date: now)
+        // An empty workout's clock starts with its first set, not when the screen opened.
+        if workout.routineName == nil, workout.sets.isEmpty, workout.pausedAt == nil { workout.startDate = now }
+        if !workout.exerciseIDs.contains(exerciseID) { workout.exerciseIDs.append(exerciseID) }
+        workout.sets.append(set)
+        activeWorkout = workout
+        saveActiveWorkout()
+        return set
+    }
+
+    func removeSet(id: UUID) {
+        activeWorkout?.sets.removeAll { $0.id == id }
+        saveActiveWorkout()
+    }
+
+    /// Saves the active workout as a session. A workout with no sets is discarded and returns nil.
+    @discardableResult
+    func finishWorkout() throws -> WorkoutSession? {
+        guard let workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
+        activeWorkout = nil
+        guard !workout.sets.isEmpty else {
+            persist { try $0.completeActiveWorkout(with: nil) }
+            return nil
+        }
+        let session = WorkoutSession(date: workout.startDate, sets: workout.sets)
+        let previousLifetimeKg = sessions.reduce(0) { $0 + $1.volume }
+        sessions.append(session)
+        sessions.sort { $0.date > $1.date }
+        persist { try $0.completeActiveWorkout(with: session) }
+        recordCompletion(for: session, previousLifetimeKg: previousLifetimeKg)
+        return session
+    }
+
+    func pauseWorkout(now: Date = .now) {
+        guard activeWorkout?.pausedAt == nil else { return }
+        activeWorkout?.pausedAt = now
+    }
+
+    func resumeWorkout(now: Date = .now) {
+        guard var workout = activeWorkout, let paused = workout.pausedAt else { return }
+        workout.startDate = workout.startDate.addingTimeInterval(now.timeIntervalSince(paused))
+        workout.pausedAt = nil
+        activeWorkout = workout
+        saveActiveWorkout()
+    }
+
+    func cancelWorkout() {
+        activeWorkout = nil
+        saveActiveWorkout()
+    }
+
+    func deleteSession(id: UUID) {
+        sessions.removeAll { $0.id == id }
+        reviews[id] = nil
+        persist { try $0.deleteSession(id: id) }
+    }
+
+    // MARK: - Post-workout
+
+    var ownedStickerIDs: Set<String> { Set(reviews.values.flatMap(\.stickerIDs)) }
+
+    /// Saves the check-in for a completed session; nil records that it was skipped.
+    func submitSurvey(_ survey: ConditionSurvey?, for sessionID: UUID) {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        var review = reviews[sessionID] ?? SessionReview(sessionID: session.id, date: session.date)
+        review.survey = survey
+        reviews[sessionID] = review
+        persist { try $0.saveReview(review) }
+    }
+
+    func dismissCompletion() {
+        pendingCompletion = nil
+    }
+
+    func report(for sessionID: UUID) -> WorkoutReport? {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
+        return ConditionAnalyzer().report(for: session, survey: reviews[sessionID]?.survey,
+                                          sessions: sessions, reviews: Array(reviews.values))
+    }
+
+    var conditionTrends: ConditionTrends {
+        ConditionAnalyzer().trends(sessions: sessions, reviews: Array(reviews.values))
+    }
+
+    /// Monday-first calendar used for weekly sticker totals.
+    static var weekCalendar: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    /// Total of the sessions in the same Mon-Sun week as `date`.
+    func weekTotalKg(containing date: Date, excluding excludedID: UUID? = nil) -> Double {
+        guard let week = Self.weekCalendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        return sessions.filter { $0.id != excludedID && week.contains($0.date) }
+            .reduce(0) { $0 + $1.volume }
+    }
+
+    private func recordCompletion(for session: WorkoutSession, previousLifetimeKg: Double) {
+        var owned = ownedStickerIDs
+        var rng = SystemRandomNumberGenerator()
+        let total = session.volume
+        func give(_ band: StickerBook.Band, _ value: Double) -> StickerAward? {
+            let a = stickerBook.award(band, valueKg: value, owned: owned, using: &rng)
+            if let a { owned.insert(a.sticker.id) }
+            return a
+        }
+        let award = give(.session, total)
+        let heaviestSet = session.sets.map(\.weight).max() ?? 0
+        let liftAward = heaviestSet > 0 ? give(.lift, heaviestSet) : nil
+
+        let previousWeek = weekTotalKg(containing: session.date, excluding: session.id)
+        let week = previousWeek + total
+        let weekly = stickerBook.tiersCrossed(.weekly, from: previousWeek, to: week).compactMap { _ in give(.weekly, week) }
+        let lifetime = previousLifetimeKg + total
+        let milestones = stickerBook.tiersCrossed(.lifetime, from: previousLifetimeKg, to: lifetime).compactMap { _ in give(.lifetime, lifetime) }
+
+        let review = SessionReview(sessionID: session.id, date: session.date,
+                                   stickerIDs: ([award, liftAward].compactMap { $0 } + weekly + milestones).map(\.sticker.id))
+        reviews[session.id] = review
+        persist { try $0.saveReview(review) }
+        pendingCompletion = WorkoutCompletion(
+            session: session, award: award, liftAward: liftAward, weeklyAwards: weekly, weekTotalKg: week, milestoneAwards: milestones,
+            newRecords: PersonalRecordAnalyzer().newRecords(in: session, history: sessions.filter { $0.id != session.id }))
+    }
+
+    // MARK: - Physical level
+
+    /// Assessment of the latest measurement; nil without one (level 1, no medal).
+    var physicalAssessment: PhysicalAssessment? { bodyCompositions.first.flatMap(PhysicalScorer.assess) }
+    var physicalLevel: Int { physicalAssessment?.level ?? PhysicalScorer.startingLevel }
+    var earnedPhysicalGrades: [PhysicalGrade] { PhysicalScorer.earnedGrades(history: bodyCompositions) }
+
+    func addBodyComposition(_ composition: BodyComposition) throws {
+        guard composition.isPlausible else { throw WorkoutLogError.implausibleBodyComposition }
+        bodyCompositions.removeAll { $0.id == composition.id }
+        bodyCompositions.append(composition)
+        bodyCompositions.sort { $0.date > $1.date }
+        persist { try $0.saveBodyComposition(composition) }
+    }
+
+    func deleteBodyComposition(id: UUID) {
+        bodyCompositions.removeAll { $0.id == id }
+        persist { try $0.deleteBodyComposition(id: id) }
+    }
+
+    // MARK: - Strength & muscle map
+
+    /// Strength level per supported lift from all-time best e1RM, using the latest measured
+    /// bodyweight and sex. Empty without a body-composition measurement.
+    var strengthAssessments: [StrengthAssessment] {
+        guard let body = bodyCompositions.first else { return [] }
+        let records = PersonalRecordAnalyzer(exercises: exercisesByID, bodyweightKg: body.weightKg).records(for: sessions)
+        return StrengthStandards.supportedExerciseIDs.compactMap { id in
+            records[id]?.bestE1RM.flatMap {
+                StrengthStandards.assess(exerciseID: id, e1RM: $0.value, bodyweightKg: body.weightKg, sex: body.sex)
+            }
+        }
+    }
+
+    /// Best assessment per body part that has any data.
+    var strengthByPart: [(part: StrengthPart, assessment: StrengthAssessment)] {
+        let all = strengthAssessments
+        return StrengthPart.allCases.compactMap { part in part.best(in: all).map { (part, $0) } }
+    }
+
+    /// Middle level across the body parts that have data.
+    var overallStrengthLevel: StrengthLevel? { StrengthStandards.overallLevel(strengthByPart.map(\.assessment)) }
+
+    func muscleLoads(_ window: MuscleWindow, now: Date = .now) -> [Muscle: Double] {
+        MuscleLoadCalculator(exercises: exercisesByID, bodyweightKg: bodyCompositions.first?.weightKg)
+            .load(for: sessions, in: window.interval(now: now))
+    }
+
+    // MARK: - Titles
+
+    var lifetimeTotalKg: Double { sessions.reduce(0) { $0 + $1.volume } }
+
+    /// Best Mon-Sun week total so far.
+    var bestWeekTotalKg: Double {
+        let calendar = Self.weekCalendar
+        let byWeek = Dictionary(grouping: sessions) { calendar.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? $0.date }
+        return byWeek.values.map { $0.reduce(0) { $0 + $1.volume } }.max() ?? 0
+    }
+
+    var earnedTitles: [StickerTitle] {
+        StickerTitles.earned(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg)
+    }
+
+    // MARK: - Routines
+
+    @discardableResult
+    func addRoutine(name: String, exerciseIDs: [String]) throws -> Routine {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw WorkoutLogError.emptyRoutineName }
+        guard !exerciseIDs.isEmpty else { throw WorkoutLogError.emptyRoutine }
+        guard exerciseIDs.allSatisfy({ exercisesByID[$0] != nil }) else { throw WorkoutLogError.unknownExercise }
+        let routine = Routine(name: trimmed, exerciseIDs: Self.uniqued(exerciseIDs))
+        routines.append(routine)
+        persist { try $0.saveRoutine(routine) }
+        return routine
+    }
+
+    /// Renames a routine or changes its exercises; the id stays, so the week plan keeps pointing at it.
+    func updateRoutine(id: UUID, name: String? = nil, exerciseIDs: [String]? = nil) throws {
+        guard let current = routines.first(where: { $0.id == id }) else { return }
+        let items = exerciseIDs.map { ids in ids.map { current.item(for: $0) ?? RoutineItem(exerciseID: $0) } }
+        try updateRoutine(id: id, name: name, items: items)
+    }
+
+    /// Renames a routine or changes its exercises, their order and targets. The id stays, so the plan keeps pointing at it.
+    func updateRoutine(id: UUID, name: String? = nil, items: [RoutineItem]?) throws {
+        guard let index = routines.firstIndex(where: { $0.id == id }) else { return }
+        let current = routines[index]
+        let newName = (name ?? current.name).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty else { throw WorkoutLogError.emptyRoutineName }
+        var seen = Set<String>()
+        let list = (items ?? current.items).filter { seen.insert($0.exerciseID).inserted }
+            .map { RoutineItem(exerciseID: $0.exerciseID, sets: min(max($0.sets, 1), 10), reps: min(max($0.reps, 1), 50)) }
+        guard !list.isEmpty else { throw WorkoutLogError.emptyRoutine }
+        guard list.allSatisfy({ exercisesByID[$0.exerciseID] != nil }) else { throw WorkoutLogError.unknownExercise }
+        let updated = Routine(id: id, name: newName, items: list)
+        routines[index] = updated
+        persist { try $0.saveRoutine(updated) }
+    }
+
+    /// Replaces every routine with a ready-made split and plans it on the split's suggested days.
+    func applySplit(_ template: SplitTemplate) {
+        for routine in routines { persist { try $0.deleteRoutine(id: routine.id) } }
+        routines = template.routines
+        for routine in routines { persist { try $0.saveRoutine(routine) } }
+        planMode = .weekday
+        setTrainingDays(Set(template.suggestedDays))
+    }
+
+    func deleteRoutine(id: UUID) {
+        routines.removeAll { $0.id == id }
+        weekPlan = weekPlan.filter { $0.value != id }
+        savePlan()
+        persist { try $0.deleteRoutine(id: id) }
+    }
+
+    // MARK: - Health
+
+    func setHealth(_ metrics: HealthMetrics?) { health = metrics }
+
+    /// Asks for Health access (first time) and loads the last two weeks.
+    func loadHealth() async {
+        guard HealthMetricsReader.isAvailable else { return }
+        if let metrics = try? await HealthMetricsReader().fetch(), !metrics.isEmpty { health = metrics }
+    }
+
+    // MARK: - Week plan
+
+    /// Assigns a routine to a weekday, or marks it as a rest day with `nil`.
+    func setPlan(routineID: UUID?, weekday: Int) {
+        if let routineID { weekPlan[weekday] = routineID } else { weekPlan[weekday] = nil }
+        savePlan()
+    }
+
+    /// Weekdays with a routine in the weekday plan.
+    var trainingDays: Set<Int> { Set(weekPlan.keys) }
+
+    /// Training days in Monday-first order get the routines in order, repeating: 3 routines on
+    /// Mon Wed Fri Sat give A B C A.
+    func setTrainingDays(_ days: Set<Int>) {
+        let order = [2, 3, 4, 5, 6, 7, 1].filter(days.contains)
+        weekPlan = [:]
+        if !routines.isEmpty {
+            for (index, day) in order.enumerated() { weekPlan[day] = routines[index % routines.count].id }
+        }
+        savePlan()
+    }
+
+    func toggleTrainingDay(_ weekday: Int) {
+        var days = trainingDays
+        if days.contains(weekday) { days.remove(weekday) } else { days.insert(weekday) }
+        setTrainingDays(days)
+    }
+
+    func clearPlan() {
+        weekPlan = [:]
+        planMode = .weekday
+        rotationRestDays = 1
+        savePlan()
+    }
+
+    func setPlanMode(_ mode: PlanMode, now: Date = .now) {
+        if mode == .rotation, planMode != .rotation { rotationStart = Calendar.current.startOfDay(for: now) }
+        planMode = mode
+        savePlan()
+    }
+
+    func setRotationRestDays(_ days: Int) {
+        rotationRestDays = min(max(days, 0), 3)
+        savePlan()
+    }
+
+    /// Starts the rotation over from the first routine today.
+    func restartRotation(now: Date = .now) {
+        rotationStart = Calendar.current.startOfDay(for: now).addingTimeInterval(1)
+        if sessions(on: now).isEmpty { rotationStart = Calendar.current.startOfDay(for: now) }
+        savePlan()
+    }
+
+    private func savePlan() {
+        if repository != nil { WeekPlanStorage.save(weekPlan, mode: planMode, restDays: rotationRestDays, rotationStart: rotationStart) }
+    }
+
+    // MARK: - Persistence
+
+    private func saveActiveWorkout() {
+        let workout = activeWorkout
+        persist { try $0.saveActiveWorkout(workout) }
+    }
+
+    private func persist(_ operation: (any WorkoutRepository) throws -> Void) {
+        guard let repository else { return }
+        do {
+            try operation(repository)
+            persistenceError = nil
+        } catch {
+            persistenceError = error
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// Groups sets by exercise, preserving first-appearance order.
+    nonisolated static func groupedByExercise(_ sets: [WorkoutSet]) -> [(exerciseID: String, sets: [WorkoutSet])] {
+        var order: [String] = []
+        var groups: [String: [WorkoutSet]] = [:]
+        for set in sets {
+            if groups[set.exerciseID] == nil { order.append(set.exerciseID) }
+            groups[set.exerciseID, default: []].append(set)
+        }
+        return order.map { (exerciseID: $0, sets: groups[$0] ?? []) }
+    }
+
+    private static func uniqued(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }
+    }
+}
+
+enum PlanMode: String, CaseIterable, Sendable {
+    case weekday, rotation
+}
+
+/// The weekly plan lives in UserDefaults: it is a small preference, not workout history.
+enum WeekPlanStorage {
+    private static let planKey = "weekPlan", modeKey = "planMode", restKey = "rotationRestDays", startKey = "rotationStart"
+
+    static func load() -> [Int: UUID] {
+        guard let raw = UserDefaults.standard.dictionary(forKey: planKey) as? [String: String] else { return [:] }
+        return raw.reduce(into: [:]) { result, pair in
+            if let day = Int(pair.key), let id = UUID(uuidString: pair.value) { result[day] = id }
+        }
+    }
+
+    static func loadMode() -> PlanMode { PlanMode(rawValue: UserDefaults.standard.string(forKey: modeKey) ?? "") ?? .weekday }
+
+    static func loadRestDays() -> Int {
+        UserDefaults.standard.object(forKey: restKey) == nil ? 1 : UserDefaults.standard.integer(forKey: restKey)
+    }
+
+    static func loadRotationStart() -> Date {
+        (UserDefaults.standard.object(forKey: startKey) as? Date) ?? .distantPast
+    }
+
+    static func save(_ plan: [Int: UUID], mode: PlanMode, restDays: Int, rotationStart: Date) {
+        UserDefaults.standard.set(plan.reduce(into: [String: String]()) { $0[String($1.key)] = $1.value.uuidString }, forKey: planKey)
+        UserDefaults.standard.set(mode.rawValue, forKey: modeKey)
+        UserDefaults.standard.set(restDays, forKey: restKey)
+        UserDefaults.standard.set(rotationStart, forKey: startKey)
+    }
+}

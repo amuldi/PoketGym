@@ -1,6 +1,6 @@
 import XCTest
 import SwiftData
-@testable import MORU
+@testable import PoketGym
 
 @MainActor
 final class PersistenceTests: XCTestCase {
@@ -9,15 +9,15 @@ final class PersistenceTests: XCTestCase {
     }
 
     private func store(_ repo: SwiftDataWorkoutRepository,
-                       seedSessions: [WorkoutSession] = MockWorkoutData.sessions(),
-                       seedRoutines: [Routine] = MockRoutines.all) -> WorkoutStore {
+                       seedSessions: [WorkoutSession] = SampleData.sessions(),
+                       seedRoutines: [Routine] = SampleData.routines) -> WorkoutStore {
         WorkoutStore(repository: repo, seedSessions: seedSessions, seedRoutines: seedRoutines)
     }
 
-    func testFirstLaunchSeedsMockData() throws {
+    func testFirstLaunchSeedsSampleData() throws {
         let s = store(try memoryRepository())
-        XCTAssertEqual(s.sessions.count, MockWorkoutData.sessions().count)
-        XCTAssertEqual(s.routines.map(\.name), MockRoutines.all.map(\.name))
+        XCTAssertEqual(s.sessions.count, SampleData.sessions().count)
+        XCTAssertEqual(s.routines.map(\.name), SampleData.routines.map(\.name))
         XCTAssertNil(s.persistenceError)
     }
 
@@ -36,8 +36,8 @@ final class PersistenceTests: XCTestCase {
         let repo = try memoryRepository()
         _ = store(repo)
         let second = store(repo)
-        XCTAssertEqual(second.sessions.count, MockWorkoutData.sessions().count)
-        XCTAssertEqual(second.routines.count, MockRoutines.all.count)
+        XCTAssertEqual(second.sessions.count, SampleData.sessions().count)
+        XCTAssertEqual(second.routines.count, SampleData.routines.count)
     }
 
     func testFinishedWorkoutSurvivesRestore() throws {
@@ -106,6 +106,19 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(b.routines[0].exerciseIDs, ["bench_press", "chest_fly"])
     }
 
+    func testRoutineTargetsAndSplitArePersisted() throws {
+        let repo = try memoryRepository()
+        let a = store(repo, seedSessions: [], seedRoutines: [])
+        a.applySplit(.two)
+        var items = a.routines[1].items
+        items[0].sets = 6
+        try a.updateRoutine(id: a.routines[1].id, items: items)
+        let b = store(repo, seedSessions: [], seedRoutines: [])
+        XCTAssertEqual(b.routines.map(\.name), ["상체", "하체"])
+        XCTAssertEqual(b.routines[1].items[0].sets, 6)
+        XCTAssertEqual(b.routines[0].items[0].reps, 8)
+    }
+
     func testDeleteSessionIsPersisted() throws {
         let repo = try memoryRepository()
         let a = store(repo)
@@ -116,7 +129,7 @@ final class PersistenceTests: XCTestCase {
 
     func testRestoredSessionsFeedAnalyticsUnchanged() throws {
         let repo = try memoryRepository()
-        let seeded = MockWorkoutData.sessions()
+        let seeded = SampleData.sessions()
         let restored = store(repo, seedSessions: seeded).sessions
         let calc = MuscleLoadCalculator(bodyweightKg: 70)
         XCTAssertEqual(calc.load(for: restored), calc.load(for: seeded))

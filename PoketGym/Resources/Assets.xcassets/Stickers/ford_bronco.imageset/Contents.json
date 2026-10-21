@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "ford_bronco.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

@@ -1,5 +1,5 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 final class RecoveryEstimatorTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_767_571_200)

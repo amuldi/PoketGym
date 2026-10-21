@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "land_rover_defender.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

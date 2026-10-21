@@ -1,5 +1,5 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 final class ProgressAnalyzerTests: XCTestCase {
     private var calendar: Calendar {

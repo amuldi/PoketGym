@@ -1,0 +1,267 @@
+import SwiftUI
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case home, routine, insight, mypage
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: "홈"
+        case .routine: "루틴"
+        case .insight: "분석"
+        case .mypage: "마이페이지"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .home: "house"
+        case .routine: "list.bullet.clipboard"
+        case .insight: "chart.bar"
+        case .mypage: "person.crop.circle"
+        }
+    }
+
+    var selectedIcon: String {
+        switch self {
+        case .home: "house.fill"
+        case .routine: "list.bullet.clipboard.fill"
+        case .insight: "chart.bar.fill"
+        case .mypage: "person.crop.circle.fill"
+        }
+    }
+}
+
+struct RootTabView: View {
+    @State private var workoutStore: WorkoutStore
+    @State private var navigator: AppNavigator
+    @State private var showingStart = false
+    @State private var showingActive = false
+    @State private var sharedSession: WorkoutSession?
+    @State private var sharingSummary = false
+    @State private var profile = ProfileStore()
+    @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
+    @AppStorage(SurfaceStyle.storageKey) private var surfaceRaw = SurfaceStyle.flat.rawValue
+
+    init(store: WorkoutStore) {
+        _workoutStore = State(initialValue: store)
+        let env = ProcessInfo.processInfo.environment
+        var page = InsightsView.Page.today
+        #if DEBUG
+        switch env["PG_PAGE"] {
+        case "training": page = .training
+        case "body": page = .body
+        case "health": page = .health
+        default: break
+        }
+        #endif
+        _navigator = State(initialValue: AppNavigator(tab: env["PG_TAB"].flatMap(AppTab.init(rawValue:)) ?? .home,
+                                                      insightPage: page, myPath: MyPageView.initialPath()))
+    }
+
+    private var theme: Theme {
+        Theme.named(ProcessInfo.processInfo.environment["PG_THEME"] ?? themeID)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ForEach(AppTab.allCases) { item in
+                content(for: item)
+                    .opacity(navigator.tab == item ? 1 : 0)
+                    .allowsHitTesting(navigator.tab == item)
+                    .accessibilityHidden(navigator.tab != item)
+            }
+            VStack(spacing: 8) {
+                if workoutStore.activeWorkout != nil, !showingActive {
+                    MiniWorkoutBar(store: workoutStore) { showingActive = true }
+                }
+                PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) {
+                    if workoutStore.activeWorkout != nil { showingActive = true } else { showingStart = true }
+                }
+            }
+        }
+        .environment(\.theme, theme)
+        .environment(\.surfaceStyle, SurfaceStyle(rawValue: surfaceRaw) ?? .flat)
+        .environment(profile)
+        .environment(navigator)
+        .preferredColorScheme(theme.colorScheme)
+        .tint(theme.text)
+        .sheet(isPresented: $showingStart) {
+            StartSheet(store: workoutStore) { showingStart = false; showingActive = true }
+                .environment(\.theme, theme)
+                .preferredColorScheme(theme.colorScheme)
+        }
+        .fullScreenCover(isPresented: $showingActive) {
+            NavigationStack { ActiveWorkoutView(store: workoutStore) }
+                .environment(\.theme, theme)
+                .preferredColorScheme(theme.colorScheme)
+        }
+        .overlay {
+            if let completion = workoutStore.pendingCompletion {
+                PostWorkoutView(completion: completion, store: workoutStore)
+                    .environment(\.theme, theme)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .animation(.snappy, value: workoutStore.pendingCompletion?.id)
+        .onChange(of: workoutStore.activeWorkout == nil) { _, finished in
+            // A workout started anywhere (home, routine, start sheet) opens full screen right away.
+            showingStart = false
+            showingActive = !finished
+        }
+        .fullScreenCover(isPresented: $sharingSummary) {
+            ShareStudioView(content: ShareContent(summaryOf: workoutStore), store: workoutStore)
+                .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        .fullScreenCover(item: $sharedSession) { session in
+            ShareStudioView(content: ShareContent(session: session, store: workoutStore), store: workoutStore)
+                .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        #if DEBUG
+        .task { applyDebugScreen() }
+        #endif
+    }
+
+    #if DEBUG
+    /// Design-review shortcuts: `PG_SCREEN=start|workout|post|share|sharesummary` jumps straight to that screen.
+    private func applyDebugScreen() {
+        guard let screen = ProcessInfo.processInfo.environment["PG_SCREEN"] else { return }
+        switch screen {
+        case "start":
+            showingStart = true
+        case "share":
+            sharedSession = workoutStore.sessions.first
+        case "sharesummary":
+            sharingSummary = true
+        case "workout", "post":
+            guard workoutStore.activeWorkout != nil || (try? workoutStore.startWorkout(from: workoutStore.todayRoutine ?? SampleData.routines[0])) != nil,
+                  let first = workoutStore.activeWorkout?.exerciseIDs.first else { return }
+            let reps = screen == "post" ? 5 : 8
+            for _ in 0..<(screen == "post" ? 5 : 2) { _ = try? workoutStore.addSet(exerciseID: first, weight: screen == "post" ? 110 : 70, reps: reps) }
+            if screen == "post" { _ = try? workoutStore.finishWorkout() } else { showingActive = true }
+        default: break
+        }
+    }
+    #endif
+
+    @ViewBuilder
+    private func content(for tab: AppTab) -> some View {
+        switch tab {
+        case .home: HomeView(store: workoutStore) { showingStart = true }
+        case .routine: RoutineListView(store: workoutStore)
+        case .insight: InsightsView(store: workoutStore)
+        case .mypage: MyPageView(store: workoutStore)
+        }
+    }
+}
+
+// MARK: - Tab bar
+
+/// Floating tab bar: the four tabs in one rounded bar, and the start button as its own circle on the
+/// right (the start button turns into a dumbbell while a workout is running).
+struct PGTabBar: View {
+    @Environment(\.theme) private var theme
+    @Binding var tab: AppTab
+    let hasActiveWorkout: Bool
+    let onStart: () -> Void
+    @Namespace private var selection
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases) { item in button(item) }
+            }
+            .padding(5)
+            .frame(height: 64)
+            .background(barFill, in: Capsule())
+            .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
+            Button(action: onStart) {
+                PGIconView(icon: hasActiveWorkout ? .dumbbell : .plus, size: 20)
+                    .frame(width: 54, height: 54)
+                    .foregroundStyle(theme.onActionFill)
+                    .background(theme.actionFill, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(hasActiveWorkout ? "운동 이어하기" : "운동 시작")
+            .accessibilityIdentifier("tab.start")
+        }
+        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+        .padding(.horizontal, PGMetric.screenPadding)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .background(
+            LinearGradient(colors: [theme.bg.opacity(0), theme.bg.opacity(0.9)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.6))
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        )
+        .animation(.snappy(duration: 0.25), value: tab)
+    }
+
+    /// The bar is the card color, nudged toward the text color when the card matches the background.
+    private var barFill: some ShapeStyle {
+        theme.card == theme.background ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor)
+    }
+
+    private var ink: Color { theme.card == theme.background ? theme.text : theme.cardText }
+
+    private func button(_ item: AppTab) -> some View {
+        let on = tab == item
+        return Button { tab = item } label: {
+            VStack(spacing: 3) {
+                Image(systemName: on ? item.selectedIcon : item.icon).font(.system(size: 19, weight: on ? .semibold : .regular))
+                    .frame(height: 22)
+                Text(item.title).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity).frame(height: 54)
+            .foregroundStyle(ink.opacity(on ? 1 : 0.5))
+            .background {
+                if on { Capsule().fill(ink.opacity(0.12)).matchedGeometryEffect(id: "tab", in: selection) }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityIdentifier("tab.\(item.rawValue)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Appears above the tab bar while a workout is running and its screen is closed: accent-colored
+/// so it is hard to miss, with the live clock and a clear way back in.
+struct MiniWorkoutBar: View {
+    @Environment(\.theme) private var theme
+    let store: WorkoutStore
+    let onOpen: () -> Void
+    @State private var pulse = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                PGIconView(icon: .dumbbell, size: 30)
+                    .scaleEffect(pulse ? 1.08 : 0.94)
+                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("운동 중").font(.system(size: 11, weight: .bold)).opacity(0.75)
+                    Text(store.activeWorkout?.routineName ?? "자유 운동").font(.system(size: 15, weight: .bold)).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if let workout = store.activeWorkout { WorkoutClock(workout: workout, size: 20) }
+                Text("이어하기").font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(theme.onAccent.opacity(0.18), in: Capsule())
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 62)
+            .foregroundStyle(theme.onAccent)
+            .background(theme.accentColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            .padding(.horizontal, PGMetric.screenPadding)
+        }
+        .buttonStyle(.plain)
+        .onAppear { pulse = true }
+        .accessibilityLabel("운동 중, 이어하기")
+        .accessibilityIdentifier("miniWorkoutBar")
+    }
+}
