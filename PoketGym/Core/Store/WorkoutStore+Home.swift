@@ -41,6 +41,19 @@ extension WorkoutStore {
 
     var isRestDay: Bool { hasWeekPlan && todayRoutine == nil }
 
+    /// Rough length of a workout with `sets` sets, from how long the user's own sets take
+    /// (logged duration over set count, typical sessions only); 4.5 minutes a set without history.
+    /// Rounded to 5 minutes.
+    func estimatedMinutes(sets: Int) -> Int {
+        let perSet = sessions.compactMap { s -> Double? in
+            guard s.sets.count >= 3, let last = s.sets.map(\.date).max() else { return nil }
+            let minutes = last.timeIntervalSince(s.date) / 60
+            return (5...240).contains(minutes) ? minutes / Double(s.sets.count) : nil
+        }
+        let average = perSet.isEmpty ? 4.5 : perSet.reduce(0, +) / Double(perSet.count)
+        return max(Int((average * Double(sets) / 5).rounded()) * 5, 5)
+    }
+
     func sessions(on day: Date, calendar: Calendar = .current) -> [WorkoutSession] {
         sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
     }

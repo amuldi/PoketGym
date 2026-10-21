@@ -20,6 +20,8 @@ enum PGFont {
     }
 
     static let label = Font.system(size: 11, weight: .medium)
+    /// Section heading: the one label that names a section.
+    static let section = Font.system(size: 13, weight: .bold)
     static let caption = Font.system(size: 13)
     static let body = Font.system(size: 15)
     static let bodyBold = Font.system(size: 15, weight: .bold)
@@ -27,10 +29,15 @@ enum PGFont {
     static let question = Font.system(size: 20, weight: .bold)
 }
 
-/// Spacing and corner scale. Cards are the only large rounded shape.
+/// Spacing and corner scale. Four spacing values only: screen side 20, between sections 32,
+/// inside a section 12, inside a card 16. Cards are the only large rounded shape.
 enum PGMetric {
-    static let screenPadding: CGFloat = 16
+    static let screenPadding: CGFloat = 20
+    static let sectionGap: CGFloat = 32
     static let gap: CGFloat = 12
+    static let cardPadding: CGFloat = 16
+    /// Tab bar height plus breathing room, so the last section never sits under the bar.
+    static let tabBarClearance: CGFloat = 100
     static let cardRadius: CGFloat = 24
     static let tileRadius: CGFloat = 16
     static let sheetRadius: CGFloat = 32

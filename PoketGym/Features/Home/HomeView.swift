@@ -6,64 +6,54 @@ struct HomeView: View {
     let store: WorkoutStore
     let onStart: () -> Void
     @State private var selectedDay: DaySelection?
-    @State private var editingProfile = false
 
     var body: some View {
         NavigationStack {
-            PGScreen(title: "HOME", trailing: { avatar }) {
+            PGScreen(title: "HOME") {
                 todayCard
-                StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
                 Button { navigator.showInsight(.training) } label: { weekCard }
                     .buttonStyle(.plain).accessibilityIdentifier("home.week")
-                Button { navigator.showMyPage(.stickers) } label: { recentCard }
-                    .buttonStyle(.plain).accessibilityIdentifier("home.recent")
+                StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
                 Button { navigator.showMyPage(.titles) } label: { titleCard }
                     .buttonStyle(.plain).accessibilityIdentifier("home.title")
             }
             .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $selectedDay) { DayDetailSheet(store: store, day: $0.date) }
-        .sheet(isPresented: $editingProfile) { ProfileEditView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme) }
-    }
-
-    private var avatar: some View {
-        Button { editingProfile = true } label: { ProfileAvatar(size: 38) }
-            .buttonStyle(.plain)
-            .accessibilityLabel("프로필 편집")
-            .accessibilityIdentifier("home.profile")
     }
 
     // MARK: Today
 
+    /// What today is about in one card: the routine, its size and rough length, its muscles, and the start button.
     @ViewBuilder
     private var todayCard: some View {
         let doneToday = store.sessions(on: .now)
         if let session = doneToday.first {
-            let levels = store.todayMuscleLevels()
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("오늘").font(PGFont.label).muted()
-                    Text("운동 완료").font(PGFont.title)
+                    Text("오늘").font(PGFont.section).muted()
+                    Text("운동 완료").font(.system(size: 22, weight: .bold))
                     PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 26)
-                    MetaLine(["\(doneToday.flatMap(\.sets).count)세트", "\(Set(session.sets.map(\.exerciseID)).count)종목"])
+                    MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
                 }
                 Spacer()
-                MuscleFigure(levels: levels, height: 84)
+                MuscleFigure(levels: store.todayMuscleLevels(), height: 84)
             }
             .pgCard()
         } else if let routine = store.todayRoutine {
-            VStack(spacing: 12) {
+            let sets = routine.items.reduce(0) { $0 + $1.sets }
+            VStack(spacing: PGMetric.gap) {
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("오늘").font(PGFont.label).muted()
-                        Text(routine.name).font(PGFont.title)
-                        MetaLine(["\(routine.exerciseIDs.count)종목", "\(routine.exerciseIDs.count * 3)세트"])
+                        Text("오늘").font(PGFont.section).muted()
+                        Text(routine.name).font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
                     }
                     Spacer()
                     MuscleFigure(levels: store.muscleLevels(for: routine), height: 76)
                 }
                 Button(action: startToday) { Label("운동 시작", systemImage: "play.fill") }
-                    .buttonStyle(PGButtonStyle())
+                    .buttonStyle(PGButtonStyle(height: 50))
                     .accessibilityIdentifier("home.start")
             }
             .pgCard()
@@ -71,17 +61,17 @@ struct HomeView: View {
             HStack(spacing: 14) {
                 Image("Brand/pose_side").resizable().scaledToFit().frame(height: 84)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("오늘").font(PGFont.label).muted()
-                    Text("쉬는 날").font(PGFont.title)
+                    Text("오늘").font(PGFont.section).muted()
+                    Text("쉬는 날").font(.system(size: 22, weight: .bold))
                     Button("빈 운동 시작", action: onStart).font(.system(size: 13, weight: .bold)).underline()
                 }
                 Spacer()
             }
             .pgCard()
         } else {
-            VStack(spacing: 12) {
+            VStack(spacing: PGMetric.gap) {
                 Text("루틴이 없어요").font(PGFont.title)
-                Button("빈 운동 시작", action: onStart).buttonStyle(PGButtonStyle())
+                Button("빈 운동 시작", action: onStart).buttonStyle(PGButtonStyle(height: 50))
             }
             .pgCard()
         }
@@ -94,24 +84,25 @@ struct HomeView: View {
 
     // MARK: Week
 
+    /// This week's total, with the muscle-man silhouette filling like water toward the next weekly sticker.
     private var weekCard: some View {
         let week = store.weekTotalKg(containing: .now)
         let next = store.stickerBook.nextTier(.weekly, after: week)
-        return HStack(spacing: 14) {
-            SilhouetteFill(progress: next.map { week / $0 } ?? 1, onCard: true)
-                .frame(width: 34, height: 52)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("이번 주").font(PGFont.label).muted()
-                PGNumber(value: week.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 24)
-            }
-            Spacer()
-            if let next {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("다음 스티커").font(PGFont.label).muted()
-                    Text((next - week).kgText).font(.system(size: 13, weight: .bold))
+        return VStack(alignment: .leading, spacing: PGMetric.gap) {
+            PGSectionHeader(title: "이번 주", more: true)
+            HStack(alignment: .center, spacing: 16) {
+                LiquidSilhouette(progress: next.map { week / $0 } ?? 1, onCard: true)
+                    .frame(width: 46, height: 70)
+                VStack(alignment: .leading, spacing: 8) {
+                    PGNumber(value: week.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 30)
+                    if let next {
+                        WaveTube(fraction: week / next, onCard: true)
+                        Text("다음 주간 스티커까지 \((next - week).kgText)").font(.system(size: 12, weight: .bold)).muted()
+                    } else {
+                        Text("이번 주 스티커를 모두 받았어요").font(.system(size: 12, weight: .bold)).muted()
+                    }
                 }
             }
-            PGChevron()
         }
         .pgCard()
         .accessibilityElement(children: .combine)
@@ -119,26 +110,7 @@ struct HomeView: View {
 }
 
 extension HomeView {
-    /// Newest stickers, so the home screen shows the collection growing.
-    @ViewBuilder
-    var recentCard: some View {
-        let stickers = store.recentStickers(limit: 6)
-        if !stickers.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack { Text("최근 획득").font(PGFont.label).muted(); Spacer(); PGChevron() }
-                HStack(spacing: 6) {
-                    ForEach(Array(stickers.enumerated()), id: \.element.id) { index, sticker in
-                        Image(sticker.imageName).resizable().scaledToFit()
-                            .frame(maxWidth: .infinity).frame(height: 52)
-                            .rotationEffect(.degrees(Double(index * 11 % 17) - 8))
-                    }
-                }
-            }
-            .pgCard()
-        }
-    }
-
-    /// The title closest to being earned.
+    /// The title closest to being earned, with what it takes ("한 주(월~일)에 30톤 들기").
     @ViewBuilder
     var titleCard: some View {
         let progress = store.titleProgress
@@ -147,15 +119,13 @@ extension HomeView {
             .map { ($0, StickerTitles.progress(of: $0, progress)) }
             .max { $0.1.fraction < $1.1.fraction }
         if let (title, p) = next {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("다음 칭호").font(PGFont.label).muted()
-                    Spacer()
-                    Text(p.label).font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
-                    PGChevron()
+            VStack(alignment: .leading, spacing: PGMetric.gap) {
+                PGSectionHeader(title: "다음 칭호", detail: p.label, more: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title.name).font(PGFont.title)
+                    WaveTube(fraction: p.fraction, onCard: true)
+                    Text(title.requirement).font(.system(size: 12)).muted()
                 }
-                Text(title.name).font(PGFont.title)
-                PGBar(fraction: p.fraction, onCard: true)
             }
             .pgCard()
         }

@@ -23,6 +23,11 @@ struct ActiveWorkoutView: View {
     @State private var removing: String?
     @State private var rest: RestTimer?
     @State private var editing: EditTarget?
+    /// The set logged last, and a counter that fires its ripple once it is on screen.
+    @State private var lastLogged: UUID?
+    @State private var rippleTick = 0
+    /// Value a tile had when a vertical swipe on it began.
+    @State private var swipeStart: Double?
     @AppStorage("restSeconds") private var restSeconds = 90
 
     struct SetDraft: Equatable, Identifiable {
@@ -48,7 +53,7 @@ struct ActiveWorkoutView: View {
             theme.bg.ignoresSafeArea()
             if let workout = store.activeWorkout {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 20) {
                         stats(workout)
                         stickerProgress(workout)
                         if workout.exerciseIDs.isEmpty {
@@ -56,8 +61,12 @@ struct ActiveWorkoutView: View {
                         } else {
                             VStack(spacing: PGMetric.gap) {
                                 let focused = focusedID(workout)
-                                ForEach(workout.exerciseIDs, id: \.self) { id in
-                                    if id == focused { card(id, workout: workout) } else { folded(id, workout: workout) }
+                                if let focused { card(focused, workout: workout) }
+                                let others = workout.exerciseIDs.filter { $0 != focused }
+                                if !others.isEmpty {
+                                    Text("다음 종목 \(others.count)개").font(PGFont.section)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                                    ForEach(others, id: \.self) { id in folded(id, workout: workout) }
                                 }
                                 addExerciseButton
                             }
@@ -121,21 +130,14 @@ struct ActiveWorkoutView: View {
             if let workout = store.activeWorkout {
                 let paused = workout.pausedAt != nil
                 Button { paused ? store.resumeWorkout() : store.pauseWorkout() } label: {
-                    PGIconView(icon: paused ? .play : .pause, size: 16)
-                        .frame(width: 44, height: 44)
-                        .background(.primary.opacity(0.1), in: Circle())
-                        .contentShape(Circle())
+                    PGIconButtonLabel(systemName: paused ? "play.fill" : "pause.fill")
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(paused ? "다시 시작" : "일시정지")
                 .accessibilityIdentifier(paused ? "workout.resume" : "workout.pause")
             }
             Button(action: finish) {
-                PGIconView(icon: .flag, size: 22)
-                    .frame(width: 54, height: 54)
-                    .foregroundStyle(theme.onActionFill)
-                    .background(theme.actionFill, in: Circle())
-                    .contentShape(Circle())
+                PGIconButtonLabel(systemName: "flag.fill", filled: true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("운동 마치기")
@@ -165,7 +167,11 @@ struct ActiveWorkoutView: View {
         let volume = workout.sets.reduce(0) { $0 + $1.volume }
         return HStack(alignment: .top, spacing: 0) {
             stat("시간") { WorkoutClock(workout: workout, size: 28).foregroundStyle(theme.bgBar) }
-            stat("볼륨") { PGNumber(value: volume.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 28) }
+            stat("볼륨") {
+                PGNumber(value: volume.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 28)
+                    .contentTransition(.numericText(value: volume))
+                    .animation(.snappy, value: volume)
+            }
             stat("세트") {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text("\(setCount)").font(PGFont.display(28))
@@ -174,8 +180,6 @@ struct ActiveWorkoutView: View {
                 .monospacedDigit().lineLimit(1)
             }
         }
-        .padding(.top, 6).padding(.bottom, 14)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.text.opacity(0.12)).frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
 
@@ -268,6 +272,14 @@ struct ActiveWorkoutView: View {
                         Button { removeLastRow(id) } label: { Label("마지막 세트 빼기", systemImage: "minus.circle") }
                             .accessibilityIdentifier("workout.removeSet")
                     }
+                    Menu {
+                        ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
+                            Button { restSeconds = seconds } label: {
+                                if restSeconds == seconds { Label("\(seconds)초", systemImage: "checkmark") } else { Text("\(seconds)초") }
+                            }
+                        }
+                    } label: { Label("휴식 시간 \(restSeconds)초", systemImage: "timer") }
+                    .accessibilityIdentifier("workout.restLength")
                     Button(role: .destructive) { removing = id } label: { Label("종목 빼기", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold))
@@ -326,7 +338,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
-        if hasRecord { return "새 기록! 이 기세 그대로" }
+        if hasRecord { return "새 기록, 이 기세 그대로" }
         if pending.isEmpty { return done.isEmpty ? "세트를 추가해 주세요" : "모든 세트 완료" }
         if done.isEmpty {
             guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "첫 기록을 남겨 볼까요" }
@@ -353,7 +365,10 @@ struct ActiveWorkoutView: View {
             previousLabel(previous, number, isRecord: isRecord)
             valueTile(Text(set.weight.formatted(.number.precision(.fractionLength(0...1)))), done: true).frame(width: Row.weight)
             valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
-            Button { editSet(set) } label: { CheckCircle(state: .done) }
+            Button { editSet(set) } label: {
+                CheckCircle(state: .done)
+                    .overlay { if set.id == lastLogged { RippleRings(trigger: rippleTick, color: progress) } }
+            }
                 .buttonStyle(.plain)
                 .accessibilityLabel("세트 \(number + 1) 완료 취소")
         }
@@ -395,22 +410,54 @@ struct ActiveWorkoutView: View {
             .background(progress.opacity(done ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    /// A planned row's weight or reps; tapping opens the ruler sheet for that row.
+    /// A planned row's weight or reps. Tap opens the ruler sheet; a vertical swipe changes the value
+    /// in place (2.5 kg or 1 rep per notch, with a tick each step).
     private func inputTile(_ value: String, id: String, offset: Int, isCurrent: Bool, kind: String) -> some View {
-        Button {
-            selected = id
-            current[id] = offset
-            editing = EditTarget(exerciseID: id, offset: offset)
-        } label: {
-            Text(value).font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity).frame(height: Row.height)
-                .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(kind == "weight" ? "무게 \(value)킬로" : "횟수 \(value)회")
-        .accessibilityHint("눌러서 바꾸기")
-        .accessibilityIdentifier(isCurrent ? "\(kind).tile.current" : "\(kind).tile.\(id).\(offset)")
+        let isWeight = kind == "weight"
+        let step: Double = isWeight ? SetInputSheet.step : 1
+        let current = isWeight ? (plan(for: id)[safe: offset]?.weight ?? 0) : Double(plan(for: id)[safe: offset]?.reps ?? 1)
+        return Text(value).font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            .contentTransition(.numericText(value: current))
+            .frame(maxWidth: .infinity).frame(height: Row.height)
+            .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture { open(id, offset) }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { drag in
+                        let start = swipeStart ?? current
+                        swipeStart = start
+                        let notches = (-drag.translation.height / 18).rounded()
+                        let next = max(start + notches * step, isWeight ? 0 : 1)
+                        guard next != current else { return }
+                        selected = id
+                        self.current[id] = offset
+                        withAnimation(.snappy(duration: 0.15)) {
+                            setDraft(id, offset) { draft in
+                                if isWeight { draft.weight = next } else { draft.reps = Int(next) }
+                            }
+                        }
+                    }
+                    .onEnded { _ in swipeStart = nil }
+            )
+            .sensoryFeedback(.selection, trigger: current)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(isWeight ? "무게 \(value)킬로" : "횟수 \(value)회")
+            .accessibilityHint("눌러서 바꾸기, 위아래로 쓸어서 조절")
+            .accessibilityAdjustableAction { direction in
+                setDraft(id, offset) { draft in
+                    let delta = direction == .increment ? step : -step
+                    if isWeight { draft.weight = max((draft.weight ?? 0) + delta, 0) } else { draft.reps = max((draft.reps ?? 1) + Int(delta), 1) }
+                }
+            }
+            .accessibilityIdentifier(isCurrent ? "\(kind).tile.current" : "\(kind).tile.\(id).\(offset)")
+    }
+
+    private func open(_ id: String, _ offset: Int) {
+        selected = id
+        current[id] = offset
+        editing = EditTarget(exerciseID: id, offset: offset)
     }
 
     private func inputSheet(_ target: EditTarget) -> some View {
@@ -450,7 +497,7 @@ struct ActiveWorkoutView: View {
                         Text((next - volume).kgText).font(.system(size: 13, weight: .black)).monospacedDigit()
                             .contentTransition(.numericText(value: volume))
                     }
-                    PGBar(fraction: volume / next)
+                    WaveTube(fraction: volume / next)
                 }
             }
             .animation(.snappy, value: volume)
@@ -509,37 +556,18 @@ struct ActiveWorkoutView: View {
 
     // MARK: Dock
 
-    /// Floating bar in the tab bar's shape. Between sets: the big action and the rest length.
-    /// After a set: the rest countdown and a button to skip it.
+    /// One wide button at the bottom. Between sets it logs the current set; after a set the same
+    /// button turns into the rest timer, draining like water, with +15초 and 건너뛰기.
     @ViewBuilder
     private func dock(_ workout: ActiveWorkout) -> some View {
         if let id = focusedID(workout) {
-            HStack(spacing: 10) {
+            Group {
                 if let rest {
-                    RestPanel(timer: rest, onAdjust: adjustRest, onDone: { self.rest = nil })
-                    dockCircle { Image(systemName: "xmark").font(.system(size: 18, weight: .bold)) } action: { self.rest = nil }
-                        .accessibilityLabel("휴식 건너뛰기")
-                        .accessibilityIdentifier("workout.skipRest")
+                    RestWave(timer: rest, fill: Color(hex: dockAccent), ink: Color(hex: theme.textHex(on: dockAccent)),
+                             onAdd: { adjustRest(15) }, onSkip: { self.rest = nil }, onDone: { self.rest = nil })
+                        .accessibilityIdentifier("restBar")
                 } else {
                     primaryAction(id, workout: workout)
-                    Menu {
-                        ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
-                            Button { restSeconds = seconds } label: {
-                                Label("휴식 \(seconds)초", systemImage: restSeconds == seconds ? "checkmark" : "timer")
-                            }
-                        }
-                    } label: {
-                        VStack(spacing: 1) {
-                            PGIconView(icon: .timer, size: 16)
-                            Text("\(restSeconds)").font(.system(size: 11, weight: .black)).monospacedDigit()
-                        }
-                        .frame(width: 54, height: 54)
-                        .foregroundStyle(dockInk)
-                        .background(dockFill, in: Circle())
-                        .overlay(Circle().stroke(theme.text.opacity(0.1), lineWidth: 1))
-                    }
-                    .accessibilityLabel("휴식 \(restSeconds)초")
-                    .accessibilityIdentifier("workout.restLength")
                 }
             }
             .transition(.opacity)
@@ -551,6 +579,7 @@ struct ActiveWorkoutView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             )
+            .sensoryFeedback(.impact(weight: .light), trigger: setCount)
         }
     }
 
@@ -592,25 +621,6 @@ struct ActiveWorkoutView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
     }
-
-    private func dockCircle(@ViewBuilder label: () -> some View, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label()
-                .frame(width: 54, height: 54)
-                .foregroundStyle(dockInk)
-                .background(dockFill, in: Circle())
-                .overlay(Circle().stroke(theme.text.opacity(0.1), lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// The tab bar's fill: the card color, nudged toward the text color when the card matches the background.
-    private var dockFill: AnyShapeStyle {
-        theme.card == theme.background ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor)
-    }
-
-    private var dockInk: Color { theme.card == theme.background ? theme.text : theme.cardText }
 
     private var dockAccent: UInt32 { Theme.contrast(theme.accent, theme.background) >= 1.5 ? theme.accent : theme.card }
 
@@ -666,7 +676,9 @@ struct ActiveWorkoutView: View {
         var rows = plan(for: id)
         guard rows.indices.contains(offset) else { return }
         let draft = rows[offset]
-        guard (try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1))) != nil else { return }
+        guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1)) else { return }
+        lastLogged = set.id
+        Task { try? await Task.sleep(for: .milliseconds(60)); rippleTick += 1 }
         rows.remove(at: offset)
         plans[id] = rows
         current[id] = min(offset, max(rows.count - 1, 0))
@@ -809,62 +821,106 @@ private struct ProgressMark: View {
     }
 }
 
-/// Rest countdown that fills the dock after each set: a ring, the time left and ±30 s.
-private struct RestPanel: View {
+/// The set button turned rest timer: a capsule of water that drains as the rest runs out, with the
+/// time left, +15초 and 건너뛰기. The labels are drawn twice, once for the water and once for the
+/// drained part, so they read on both. Closes itself shortly after reaching zero.
+private struct RestWave: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let timer: ActiveWorkoutView.RestTimer
-    let onAdjust: (TimeInterval) -> Void
+    let fill: Color
+    let ink: Color
+    let onAdd: () -> Void
+    let onSkip: () -> Void
     let onDone: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { context in
             let remaining = max(timer.end.timeIntervalSince(context.date), 0)
             let fraction = timer.length > 0 ? remaining / timer.length : 0
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle().stroke(ink.opacity(0.16), lineWidth: 5)
-                    Circle().trim(from: 0, to: fraction)
-                        .stroke(ring, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 0.25), value: fraction)
-                    PGIconView(icon: .timer, size: 16)
+            let t = context.date.timeIntervalSinceReferenceDate
+            GeometryReader { proxy in
+                let water = proxy.size.width * fraction
+                ZStack(alignment: .leading) {
+                    Capsule().fill(trackFill)
+                    labels(remaining: remaining, color: trackInk)
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(fill)
+                        labels(remaining: remaining, color: ink)
+                    }
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: water)
+                            .overlay(alignment: .trailing) {
+                                if fraction > 0 && fraction < 1 {
+                                    WaveEdge(phase: reduceMotion ? 0 : t * 4).frame(width: 8).offset(x: 7)
+                                }
+                            }
+                    }
                 }
-                .frame(width: 46, height: 46)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(remaining == 0 ? "휴식 끝" : "휴식").font(.system(size: 11, weight: .bold)).opacity(Theme.mutedOpacity)
-                    Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                chip("-30초") { onAdjust(-30) }
-                chip("+30초") { onAdjust(30) }
+                .clipShape(Capsule())
             }
-            .padding(.leading, 9).padding(.trailing, 10)
-            .frame(maxWidth: .infinity).frame(height: 64)
-            .foregroundStyle(ink)
-            .background(fill, in: Capsule())
-            .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
-            .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.5)); onDone() } }
+            .frame(height: 64)
+            .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
+        }
+        .overlay(alignment: .trailing) {
+            // Invisible hit targets over the drawn chips, so taps work whichever layer is on top.
+            HStack(spacing: 8) {
+                Button(action: onAdd) { Color.clear.frame(width: 64, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel("휴식 15초 더하기").accessibilityIdentifier("workout.addRest")
+                Button(action: onSkip) { Color.clear.frame(width: 80, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel("휴식 건너뛰기").accessibilityIdentifier("workout.skipRest")
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 10)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("restBar")
     }
 
-    private var flat: Bool { theme.card == theme.background }
-    private var fill: AnyShapeStyle { flat ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor) }
-    private var ink: Color { flat ? theme.text : theme.cardText }
-    private var ring: Color { flat ? theme.bgBar : theme.cardBar }
+    private var trackFill: Color { theme.card == theme.background ? theme.text.opacity(0.12) : theme.cardColor }
+    private var trackInk: Color { theme.card == theme.background ? theme.text : theme.cardText }
 
-    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
-                .padding(.horizontal, 11).frame(height: 38)
-                .background(ink.opacity(0.12), in: Capsule())
+    private func labels(remaining: TimeInterval, color: Color) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(remaining == 0 ? "휴식 끝" : "휴식").font(.system(size: 11, weight: .bold)).opacity(0.8)
+                Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            chip("+15초", color: color).frame(width: 64)
+            chip("건너뛰기", color: color).frame(width: 80)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(color)
+        .padding(.leading, 22).padding(.trailing, 10)
+        .accessibilityHidden(true)
+    }
+
+    private func chip(_ title: String, color: Color) -> some View {
+        Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+            .frame(maxWidth: .infinity).frame(height: 40)
+            .background(color.opacity(0.14), in: Capsule())
     }
 
     static func format(_ seconds: TimeInterval) -> String {
         let s = Int(seconds.rounded(.up))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Vertical ripple at the front edge of draining water.
+private struct WaveEdge: Shape {
+    var phase: Double
+    var animatableData: Double { get { phase } set { phase = newValue } }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        var y = rect.minY
+        while y <= rect.maxY {
+            path.addLine(to: CGPoint(x: rect.minX + (1 + sin(y / 14 * 2 * .pi + phase)) * rect.width / 2, y: y))
+            y += 1
+        }
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }

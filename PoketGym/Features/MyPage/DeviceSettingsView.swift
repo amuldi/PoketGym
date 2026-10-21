@@ -37,7 +37,7 @@ struct DeviceSettingsView: View {
             }
             .pgCard()
             VStack(alignment: .leading, spacing: 10) {
-                Text("가져오는 데이터").font(PGFont.label).muted()
+                Text("가져오는 데이터").font(PGFont.section)
                 ForEach(["수면", "안정 심박수", "심박 변이도(HRV)", "걸음 수", "활동 칼로리", "체중과 체지방"], id: \.self) { item in
                     HStack { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.cardBar); Text(item).font(.system(size: 14)) }
                 }

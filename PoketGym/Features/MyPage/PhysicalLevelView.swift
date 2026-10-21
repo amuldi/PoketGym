@@ -118,7 +118,7 @@ struct PhysicalLevelView: View {
     private var medalsCard: some View {
         let earned = Set(store.earnedPhysicalGrades)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("등급 메달").font(PGFont.label).muted()
+            Text("등급 메달").font(PGFont.section)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
                 ForEach(PhysicalGrade.allCases, id: \.self) { g in
                     VStack(spacing: 4) {
@@ -134,7 +134,7 @@ struct PhysicalLevelView: View {
 
     private var historyCard: some View {
         VStack(spacing: 0) {
-            HStack { Text("측정 기록").font(PGFont.label).muted(); Spacer() }.padding(.bottom, 4)
+            HStack { Text("측정 기록").font(PGFont.section); Spacer() }.padding(.bottom, 4)
             ForEach(store.bodyCompositions) { c in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

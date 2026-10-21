@@ -80,7 +80,7 @@ private struct TodayPage: View {
             .filter { $0.status == .fatigued || $0.status == .recovering }
             .sorted { $0.readiness < $1.readiness }
         VStack(alignment: .leading, spacing: 8) {
-            Text("회복 중").font(PGFont.label).muted()
+            Text("회복 중").font(PGFont.section)
             if recovering.isEmpty {
                 Text("모든 부위가 회복됐어요").font(PGFont.bodyBold).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             } else {
@@ -170,7 +170,7 @@ private struct TrainingPage: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("최근 7일 볼륨").font(PGFont.label).muted()
+                    Text("최근 7일 볼륨").font(PGFont.section)
                     PGNumber(value: (total / 1000).formatted(.number.precision(.fractionLength(1))), unit: "t", size: 28)
                 }
                 Spacer()
@@ -206,7 +206,7 @@ private struct TrainingPage: View {
     private var balanceCard: some View {
         let comparisons = balance.comparisons.filter { $0.lhsShare != nil }
         return VStack(alignment: .leading, spacing: 12) {
-            Text("최근 7일 밸런스").font(PGFont.label).muted()
+            Text("최근 7일 밸런스").font(PGFont.section)
             if comparisons.isEmpty {
                 Text("최근 7일 기록이 없어요").font(PGFont.bodyBold).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
             }
@@ -306,7 +306,7 @@ private struct BodyPage: View {
     private var conditionCard: some View {
         let trends = store.conditionTrends
         VStack(alignment: .leading, spacing: 10) {
-            Text("컨디션과 기록").font(PGFont.label).muted()
+            Text("컨디션과 기록").font(PGFont.section)
             if trends.sampleCount >= ConditionAnalyzer.minSamplesForTrends {
                 ForEach(trends.buckets) { b in
                     HStack {
