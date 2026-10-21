@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "ford_f150.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

@@ -1,5 +1,5 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 final class HomeSummaryTests: XCTestCase {
     private var calendar: Calendar {

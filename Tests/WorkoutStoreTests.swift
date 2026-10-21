@@ -1,5 +1,5 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 @MainActor
 final class WorkoutStoreTests: XCTestCase {
@@ -8,7 +8,7 @@ final class WorkoutStoreTests: XCTestCase {
     }
 
     func testSeededSessionsAreNewestFirst() {
-        let store = WorkoutStore(sessions: MockWorkoutData.sessions().reversed())
+        let store = WorkoutStore(sessions: SampleData.sessions().reversed())
         XCTAssertEqual(store.sessions.count, 3)
         XCTAssertEqual(store.sessions.map(\.date), store.sessions.map(\.date).sorted(by: >))
     }
@@ -25,7 +25,9 @@ final class WorkoutStoreTests: XCTestCase {
         let session = try XCTUnwrap(try store.finishWorkout())
         XCTAssertNil(store.activeWorkout)
         XCTAssertEqual(session.sets.count, 2)
-        XCTAssertEqual(session.date, start)
+        // An empty workout's clock starts at its first set.
+        XCTAssertEqual(session.date, session.sets.first?.date)
+        XCTAssertNotEqual(session.date, start)
         XCTAssertEqual(store.sessions.first?.id, session.id)
         XCTAssertEqual(store.sessions.count, 4)
     }

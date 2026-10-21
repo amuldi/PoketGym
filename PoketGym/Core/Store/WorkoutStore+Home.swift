@@ -1,0 +1,82 @@
+import Foundation
+
+/// Read-only helpers the Home and routine screens use.
+extension WorkoutStore {
+    /// Muscles a routine trains, as intensities (sum of each exercise's contribution weights).
+    func muscleLevels(for routine: Routine) -> [Muscle: MuscleIntensity] {
+        var loads: [Muscle: Double] = [:]
+        for id in routine.exerciseIDs {
+            for c in exercise(id: id)?.contributions ?? [] { loads[c.muscle, default: 0] += c.weight }
+        }
+        return MuscleIntensity.levels(loads: loads)
+    }
+
+    /// True once the user has planned anything; days without a routine are then rest days.
+    var hasWeekPlan: Bool { planMode == .rotation || !weekPlan.isEmpty }
+
+    func plannedRoutine(weekday: Int) -> Routine? {
+        weekPlan[weekday].flatMap { id in routines.first { $0.id == id } }
+    }
+
+    /// The rotation for the coming `count` days, starting today.
+    func rotationDays(count: Int = 7, now: Date = .now) -> [Routine?] {
+        let calendar = Calendar.current
+        let days = Set(sessions.filter { $0.date >= rotationStart }.map { calendar.startOfDay(for: $0.date) }).sorted()
+        return RotationPlan(routineCount: routines.count, restDays: rotationRestDays)
+            .days(workoutDays: days, count: count, today: now, calendar: calendar)
+            .map { day in if case .train(let i) = day { routines[i] } else { nil } }
+    }
+
+    /// Without any plan, routines simply follow one another.
+    var nextRotationRoutine: Routine? { routines.isEmpty ? nil : routines[sessions.count % routines.count] }
+
+    /// Today's routine: the weekday's pinned routine, today's step of the rotation, or, with no plan
+    /// at all, the next routine in order.
+    var todayRoutine: Routine? {
+        switch planMode {
+        case .rotation: return rotationDays(count: 1).first ?? nil
+        case .weekday: return weekPlan.isEmpty ? nextRotationRoutine : plannedRoutine(weekday: Calendar.current.component(.weekday, from: .now))
+        }
+    }
+
+    var isRestDay: Bool { hasWeekPlan && todayRoutine == nil }
+
+    func sessions(on day: Date, calendar: Calendar = .current) -> [WorkoutSession] {
+        sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
+    }
+
+    /// Stickers earned on `day`, in the order they were earned, without repeats.
+    func stickers(on day: Date, calendar: Calendar = .current) -> [Sticker] {
+        var seen = Set<String>()
+        return sessions(on: day, calendar: calendar)
+            .flatMap { reviews[$0.id]?.stickerIDs ?? [] }
+            .filter { seen.insert($0).inserted }
+            .compactMap { StickerCatalog.byID[$0] }
+    }
+
+    /// Muscles trained today as intensities.
+    func todayMuscleLevels(now: Date = .now) -> [Muscle: MuscleIntensity] {
+        MuscleIntensity.levels(loads: muscleLoads(.today, now: now))
+    }
+}
+
+extension WorkoutStore {
+    /// When a sticker was first earned, if ever.
+    func firstEarnedDate(of stickerID: String) -> Date? {
+        reviews.values.filter { $0.stickerIDs.contains(stickerID) }.map(\.date).min()
+    }
+
+    var titleProgress: TitleProgress {
+        TitleProgress(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg)
+    }
+
+    /// Stickers in the order they were earned, newest first, without repeats.
+    func recentStickers(limit: Int) -> [Sticker] {
+        var seen = Set<String>()
+        return reviews.values.sorted { $0.date > $1.date }
+            .flatMap { $0.stickerIDs.reversed() }
+            .filter { seen.insert($0).inserted }
+            .prefix(limit)
+            .compactMap { StickerCatalog.byID[$0] }
+    }
+}

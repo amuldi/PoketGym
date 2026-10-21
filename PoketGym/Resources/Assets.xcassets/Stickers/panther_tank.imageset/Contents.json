@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "panther_tank.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

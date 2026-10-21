@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "mask_front_shoulder.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

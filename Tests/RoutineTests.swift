@@ -1,13 +1,13 @@
 import XCTest
-@testable import MORU
+@testable import PoketGym
 
 @MainActor
 final class RoutineTests: XCTestCase {
-    func testMockRoutinesReferenceKnownExercises() {
-        XCTAssertFalse(MockRoutines.all.isEmpty)
-        for routine in MockRoutines.all {
+    func testSampleRoutinesReferenceKnownExercises() {
+        XCTAssertFalse(SampleData.routines.isEmpty)
+        for routine in SampleData.routines {
             XCTAssertFalse(routine.exerciseIDs.isEmpty)
-            XCTAssertTrue(routine.exerciseIDs.allSatisfy { MockExercises.byID[$0] != nil }, routine.name)
+            XCTAssertTrue(routine.exerciseIDs.allSatisfy { ExerciseLibrary.byID[$0] != nil }, routine.name)
         }
     }
 
