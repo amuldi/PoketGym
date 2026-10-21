@@ -1,41 +1,33 @@
 import SwiftUI
 
-/// Routine tab: the weekly plan on top (split, schedule), then the routines.
+/// Routine tab: the weekly plan (which routine on which day), then the routines.
 struct RoutineListView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var showingNew = false
+    @State private var pendingSplit: SplitTemplate?
 
     var body: some View {
         NavigationStack {
             PGScreen(title: "ROUTINE") {
                 WeekPlanCard(store: store)
-                HStack {
-                    Text("내 루틴").font(PGFont.label).muted()
-                    Spacer()
-                    Text("\(store.routines.count)개").font(.system(size: 12, weight: .bold)).muted()
-                }
-                .padding(.top, 6)
-                if store.routines.isEmpty {
-                    VStack(spacing: 10) {
-                        Image("Brand/silhouette").resizable().scaledToFit().frame(height: 90).opacity(0.14)
-                        Text("위에서 분할을 고르거나 새 루틴을 만드세요").font(PGFont.bodyBold).multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: PGMetric.gap) {
+                    header
+                    if store.routines.isEmpty {
+                        Text("불러오기에서 분할을 고르거나 + 로 새 루틴을 만드세요")
+                            .font(.system(size: 13)).muted()
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 24)
-                }
-                ForEach(store.routines) { routine in
-                    NavigationLink {
-                        RoutineDetailView(routine: routine, store: store)
-                    } label: {
-                        row(routine)
+                    ForEach(store.routines) { routine in
+                        NavigationLink {
+                            RoutineDetailView(routine: routine, store: store)
+                        } label: {
+                            row(routine)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("routine.\(routine.name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("routine.\(routine.name)")
                 }
-                Button { showingNew = true } label: { Label("새 루틴", systemImage: "plus") }
-                    .buttonStyle(PGButtonStyle(kind: .secondary))
-                    .padding(.top, 4)
-                    .accessibilityIdentifier("routine.new")
             }
             .toolbar(.hidden, for: .navigationBar)
             #if DEBUG
@@ -47,27 +39,59 @@ struct RoutineListView: View {
         .sheet(isPresented: $showingNew) {
             NewRoutineView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .confirmationDialog(pendingSplit.map { "\($0.rawValue) 기본 루틴으로 바꿀까요?" } ?? "",
+                            isPresented: Binding(get: { pendingSplit != nil }, set: { if !$0 { pendingSplit = nil } }),
+                            titleVisibility: .visible) {
+            Button("바꾸기", role: .destructive) { if let split = pendingSplit { store.applySplit(split) }; pendingSplit = nil }
+            Button("취소", role: .cancel) { pendingSplit = nil }
+        } message: {
+            Text("지금 루틴 \(store.routines.count)개가 \(pendingSplit?.routines.count ?? 0)개의 기본 루틴으로 바뀌어요. 운동 기록은 그대로예요.")
+        }
+    }
+
+    /// "내 루틴 3" with the two ways to add routines: load a ready-made split, or make one.
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("내 루틴").font(PGFont.section)
+            Text("\(store.routines.count)").font(.system(size: 13, weight: .bold)).monospacedDigit().muted()
+            Spacer()
+            Menu {
+                ForEach(SplitTemplate.allCases) { split in
+                    Button { pendingSplit = split } label: {
+                        Text("\(split.rawValue)  \(split.routines.map(\.name).joined(separator: ", "))")
+                    }
+                    .accessibilityIdentifier("split.\(split.rawValue)")
+                }
+            } label: {
+                Label("불러오기", systemImage: "square.and.arrow.down").font(.system(size: 13, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(.primary.opacity(0.1), in: Capsule())
+            }
+            .accessibilityIdentifier("routine.loadSplit")
+            Button { showingNew = true } label: { PGIconButtonLabel(systemName: "plus", filled: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("새 루틴")
+                .accessibilityIdentifier("routine.new")
+        }
     }
 
     private func row(_ routine: Routine) -> some View {
         HStack(spacing: 12) {
-            MuscleFigure(levels: store.muscleLevels(for: routine), height: 58)
-            VStack(alignment: .leading, spacing: 4) {
+            MuscleFigure(levels: store.muscleLevels(for: routine), height: 40)
+                .frame(width: 58, height: 44)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
                     if routine.id == store.todayRoutine?.id { PGPill(title: "오늘") }
                 }
-                Text("\(routine.items.count)종목  \(routine.items.reduce(0) { $0 + $1.sets })세트").font(.system(size: 12, weight: .semibold)).lineLimit(1).muted()
-                Text(exerciseNames(routine)).font(.system(size: 11)).muted().lineLimit(1).accessibilityHidden(true)
+                MetaLine(["\(routine.items.count)종목", "\(routine.items.reduce(0) { $0 + $1.sets })세트"])
             }
             Spacer(minLength: 4)
             PGChevron()
         }
-        .pgCard(padding: 12)
-    }
-
-    private func exerciseNames(_ routine: Routine) -> String {
-        routine.exerciseIDs.compactMap { store.exercise(id: $0)?.displayName }.joined(separator: ", ")
+        .padding(12)
+        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
     }
 }
 
@@ -283,164 +307,168 @@ struct NewRoutineView: View {
 
 // MARK: - Weekly plan
 
-/// The weekly plan. Pick a split (ready-made routines), then how to schedule it:
-/// fixed weekdays (tap the days you go; routines fill them in order) or a continuous rotation
-/// (each routine in turn, then rest days).
+/// The weekly plan in one card: a 요일 고정 / 연속 순환 switch, one line saying what that mode does,
+/// and a strip of seven days that shows the plan. In 요일 고정 a day is tapped to pick its routine
+/// (or rest); in 연속 순환 the strip previews the coming week and one row sets the rest days.
 struct WeekPlanCard: View {
     @Environment(\.theme) private var theme
+    @Environment(\.surfaceStyle) private var surface
     let store: WorkoutStore
-    @State private var pendingSplit: SplitTemplate?
     private let names = ["일", "월", "화", "수", "목", "금", "토"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: PGMetric.gap) {
             HStack {
-                Text("주간 플랜").font(PGFont.label).muted()
+                Text("주간 플랜").font(PGFont.section)
                 Spacer()
-                Text(summary).font(.system(size: 12, weight: .bold)).lineLimit(1).muted()
+                modeSwitch
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(SplitTemplate.allCases) { split in
-                        Button { pendingSplit = split } label: {
-                            Text(split.rawValue).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
-                                .padding(.horizontal, 14).frame(height: 34)
-                                .background(.primary.opacity(0.08), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("split.\(split.rawValue)")
-                    }
+            HStack(spacing: 8) {
+                Text(caption).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.85).muted()
+                Spacer(minLength: 4)
+                if store.planMode == .rotation {
+                    Button("처음부터") { store.restartRotation() }
+                        .font(.system(size: 12, weight: .bold)).opacity(0.7)
+                        .accessibilityHint("오늘부터 첫 루틴으로 다시 시작해요")
                 }
             }
-            PGSegment(options: [(PlanMode.weekday, "요일 고정"), (PlanMode.rotation, "연속 순환")],
-                      selection: Binding(get: { store.planMode }, set: { store.setPlanMode($0) }), onCard: true)
-            if store.planMode == .weekday { weekdayEditor } else { rotationEditor }
+            if store.planMode == .weekday { weekdayStrip } else { rotationStrip; restRow }
         }
-        .pgCard(padding: 14)
-        .confirmationDialog(pendingSplit.map { "\($0.rawValue) 기본 루틴으로 바꿀까요?" } ?? "",
-                            isPresented: Binding(get: { pendingSplit != nil }, set: { if !$0 { pendingSplit = nil } }),
-                            titleVisibility: .visible) {
-            Button("바꾸기") { if let split = pendingSplit { store.applySplit(split) }; pendingSplit = nil }
-            Button("취소", role: .cancel) { pendingSplit = nil }
-        } message: {
-            Text("지금 루틴 \(store.routines.count)개가 \(pendingSplit?.routines.count ?? 0)개의 기본 루틴으로 바뀌어요. 운동 기록은 그대로예요.")
-        }
+        .pgCard()
     }
 
-    private var summary: String {
+    /// What the selected mode does, in one line, plus the current state.
+    private var caption: String {
         switch store.planMode {
-        case .weekday: store.trainingDays.isEmpty ? "요일을 골라 주세요" : "주 \(store.trainingDays.count)일"
-        case .rotation: "\(store.routines.count)일 운동  \(store.rotationRestDays)일 휴식"
+        case .weekday:
+            store.trainingDays.isEmpty ? "요일을 눌러 그날 할 루틴을 정하세요" : "주 \(store.trainingDays.count)일  요일을 눌러 루틴을 바꿔요"
+        case .rotation:
+            "운동한 날 기준으로 루틴을 순서대로 돌려요"
         }
     }
 
-    /// Tap a day to train or rest on it; long-press a training day to pick its routine.
-    private var weekdayEditor: some View {
-        let today = Calendar.current.component(.weekday, from: .now)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { day in
-                    let routine = store.plannedRoutine(weekday: day)
-                    VStack(spacing: 6) {
-                        Text(names[day - 1]).font(.system(size: 11, weight: .bold)).opacity(day == today ? 1 : 0.6)
-                        Button { store.toggleTrainingDay(day) } label: {
-                            slotBox(filled: routine != nil, isToday: day == today) {
-                                if let routine {
-                                    Text(String(routine.name.prefix(2))).font(.system(size: 12, weight: .black)).foregroundStyle(theme.cardColor)
-                                } else {
-                                    Image(systemName: "moon.fill").font(.system(size: 11)).opacity(0.3)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            ForEach(store.routines) { r in
-                                Button { store.setPlan(routineID: r.id, weekday: day) } label: {
-                                    Label(r.name, systemImage: routine?.id == r.id ? "checkmark" : "dumbbell")
-                                }
-                            }
-                            Button(role: .destructive) { store.setPlan(routineID: nil, weekday: day) } label: { Label("쉬는 날", systemImage: "moon") }
-                        }
-                        .accessibilityLabel("\(names[day - 1])요일 \(routine?.name ?? "쉬는 날")")
-                        .accessibilityHint("누르면 운동하는 날과 쉬는 날이 바뀌어요")
-                    }
-                    .frame(maxWidth: .infinity)
+    private var modeSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach([(PlanMode.weekday, "요일 고정"), (PlanMode.rotation, "연속 순환")], id: \.0) { mode, title in
+                let on = store.planMode == mode
+                Button { withAnimation(.snappy) { store.setPlanMode(mode) } } label: {
+                    Text(title).font(.system(size: 12, weight: .bold)).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 11).frame(height: 28)
+                        .foregroundStyle(on ? theme.onAccent : .primary.opacity(0.6))
+                        .background { if on { Capsule().fill(theme.accentColor) } }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("plan.\(mode == .weekday ? "weekday" : "rotation")")
             }
-            Text("요일을 누르면 운동과 휴식이 바뀌고, 길게 누르면 루틴을 고를 수 있어요")
-                .font(.system(size: 11)).muted().lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(2)
+        .background(.primary.opacity(0.1), in: Capsule())
+    }
+
+    // MARK: 요일 고정
+
+    /// Monday first. Each day opens a menu: every routine, or rest.
+    private var weekdayStrip: some View {
+        let today = Calendar.current.component(.weekday, from: .now)
+        return HStack(spacing: 6) {
+            ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { day in
+                let routine = store.plannedRoutine(weekday: day)
+                Menu {
+                    ForEach(store.routines) { r in
+                        Button { store.setPlan(routineID: r.id, weekday: day) } label: {
+                            if routine?.id == r.id { Label(r.name, systemImage: "checkmark") } else { Text(r.name) }
+                        }
+                    }
+                    Divider()
+                    Button { store.setPlan(routineID: nil, weekday: day) } label: {
+                        if routine == nil { Label("쉬는 날", systemImage: "checkmark") } else { Text("쉬는 날") }
+                    }
+                } label: {
+                    dayCell(names[day - 1], routine: routine, isToday: day == today, undecided: store.weekPlan.isEmpty)
+                }
+                .accessibilityLabel("\(names[day - 1])요일 \(routine?.name ?? "쉬는 날")")
+                .accessibilityHint("눌러서 루틴 고르기")
+                .accessibilityIdentifier("plan.day.\(day)")
+            }
         }
     }
 
-    /// Rotation: the cycle in order with a rest-day stepper, and the next seven days it produces.
-    private var rotationEditor: some View {
+    // MARK: 연속 순환
+
+    /// The coming seven days the rotation produces, today first.
+    private var rotationStrip: some View {
         let upcoming = store.rotationDays(count: 7)
         let calendar = Calendar.current
-        return VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(store.routines.enumerated()), id: \.element.id) { index, routine in
-                        cycleChip("\(index + 1)  \(routine.name)", filled: true)
-                        arrow
-                    }
-                    cycleChip(store.rotationRestDays == 0 ? "휴식 없음" : "휴식 \(store.rotationRestDays)일", filled: false)
-                }
-            }
-            HStack(spacing: 10) {
-                Text("한 바퀴 뒤 휴식").font(.system(size: 13, weight: .bold)).lineLimit(1)
-                Spacer()
-                stepper("minus") { store.setRotationRestDays(store.rotationRestDays - 1) }
-                Text("\(store.rotationRestDays)일").font(.system(size: 15, weight: .black)).monospacedDigit().frame(width: 34)
-                stepper("plus") { store.setRotationRestDays(store.rotationRestDays + 1) }
-            }
-            HStack(spacing: 6) {
-                ForEach(Array(upcoming.enumerated()), id: \.offset) { offset, routine in
-                    let date = calendar.date(byAdding: .day, value: offset, to: .now) ?? .now
-                    VStack(spacing: 6) {
-                        Text(offset == 0 ? "오늘" : names[calendar.component(.weekday, from: date) - 1])
-                            .font(.system(size: 11, weight: .bold)).lineLimit(1).opacity(offset == 0 ? 1 : 0.6)
-                        slotBox(filled: routine != nil, isToday: offset == 0) {
-                            if let routine {
-                                Text(String(routine.name.prefix(2))).font(.system(size: 12, weight: .black)).foregroundStyle(theme.cardColor)
-                            } else {
-                                Image(systemName: "moon.fill").font(.system(size: 11)).opacity(0.35)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
+        return HStack(spacing: 6) {
+            ForEach(Array(upcoming.enumerated()), id: \.offset) { offset, routine in
+                let date = calendar.date(byAdding: .day, value: offset, to: .now) ?? .now
+                let label = offset == 0 ? "오늘" : names[calendar.component(.weekday, from: date) - 1]
+                dayCell(label, routine: routine, isToday: offset == 0)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(offset == 0 ? "오늘" : names[calendar.component(.weekday, from: date) - 1] + "요일") \(routine?.name ?? "쉬는 날")")
-                }
+                    .accessibilityLabel("\(offset == 0 ? "오늘" : label + "요일") \(routine?.name ?? "쉬는 날")")
             }
-            Button("오늘부터 처음 루틴으로 다시 시작") { store.restartRotation() }
-                .font(.system(size: 12, weight: .bold)).muted()
         }
     }
 
-    private var arrow: some View { Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold)).opacity(0.4) }
-
-    private func cycleChip(_ title: String, filled: Bool) -> some View {
-        Text(title).font(.system(size: 12, weight: .bold)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 12).frame(height: 30)
-            .foregroundStyle(filled ? theme.cardColor : .primary)
-            .background(filled ? AnyShapeStyle(theme.cardBar) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Capsule())
+    /// "가슴 → 등 → 하체 → 휴식" and how many rest days follow each round.
+    private var restRow: some View {
+        HStack(spacing: 8) {
+            Text((store.routines.map { Self.short($0.name) } + [store.rotationRestDays == 0 ? "다시 처음" : "휴식"]).joined(separator: " → "))
+                .font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 6)
+            Text("휴식").font(.system(size: 12, weight: .bold)).muted()
+            stepper("minus", label: "휴식 하루 줄이기") { store.setRotationRestDays(store.rotationRestDays - 1) }
+            Text("\(store.rotationRestDays)일").font(.system(size: 14, weight: .black)).monospacedDigit().frame(minWidth: 28)
+            stepper("plus", label: "휴식 하루 늘리기") { store.setRotationRestDays(store.rotationRestDays + 1) }
+        }
+        .padding(.top, 2)
     }
 
-    private func stepper(_ symbol: String, action: @escaping () -> Void) -> some View {
+    // MARK: Pieces
+
+    /// Progress color inside the card, picked against whatever the card sits on.
+    private var fill: Color { surface == .flat ? theme.bgBar : theme.cardBar }
+    private var onFill: Color { Color(hex: theme.textHex(on: fillHex)) }
+    private var fillHex: UInt32 {
+        let backdrop = surface == .flat ? theme.background : theme.card
+        return Theme.contrast(theme.accent, backdrop) >= 2.8 ? theme.accent : theme.textHex(on: backdrop)
+    }
+
+    /// Weekday (or 오늘) over the routine's short name; rest days are quiet, today is outlined.
+    /// `undecided`: nothing is planned yet, so empty days read "–" rather than claiming a rest day.
+    private func dayCell(_ label: String, routine: Routine?, isToday: Bool, undecided: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Text(label).font(.system(size: 11, weight: .bold)).opacity(routine == nil ? 0.6 : 0.85)
+            Text(routine.map { Self.short($0.name) } ?? (undecided ? "–" : "휴식"))
+                .font(.system(size: 12, weight: routine == nil ? .semibold : .black))
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .opacity(routine == nil ? 0.45 : 1)
+        }
+        .frame(maxWidth: .infinity).frame(height: 54)
+        .foregroundStyle(routine == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(onFill))
+        .background(routine == nil ? AnyShapeStyle(.primary.opacity(0.06)) : AnyShapeStyle(fill),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            if isToday { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.8), lineWidth: 2) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func stepper(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .bold)).frame(width: 36, height: 36)
-                .background(.primary.opacity(0.12), in: Circle())
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
+                .background(.primary.opacity(0.1), in: Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
-    private func slotBox<Content: View>(filled: Bool, isToday: Bool, @ViewBuilder _ content: () -> Content) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(filled ? theme.cardBar : Color.primary.opacity(0.08))
-            content()
-        }
-        .frame(height: 44)
-        .overlay { if isToday { RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.primary.opacity(0.6), lineWidth: 1.5) } }
-        .contentShape(Rectangle())
+    /// A routine's name shortened for a day cell: "가슴과 삼두" → "가슴", "등과 이두" → "등", "하체" → "하체".
+    static func short(_ name: String) -> String {
+        guard var first = name.split(separator: " ").first.map(String.init) else { return name }
+        if first.count > 1, let last = first.last, last == "과" || last == "와" { first.removeLast() }
+        return first
     }
 }

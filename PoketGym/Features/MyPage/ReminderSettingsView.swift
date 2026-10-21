@@ -39,7 +39,7 @@ struct ReminderSettingsView: View {
             .pgCard(padding: 12)
             if enabled {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("알림을 받는 요일").font(PGFont.label).muted()
+                    Text("알림을 받는 요일").font(PGFont.section)
                     Text(summary).font(PGFont.bodyBold)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

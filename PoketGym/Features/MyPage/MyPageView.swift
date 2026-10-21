@@ -38,18 +38,23 @@ struct MyPageView: View {
     var body: some View {
         NavigationStack(path: Binding(get: { navigator.myPath }, set: { navigator.myPath = $0 })) {
             PGScreen(title: "MY PAGE", trailing: {
-                NavigationLink(value: MyRoute.settings) {
-                    Image(systemName: "gearshape").font(.system(size: 20)).frame(width: 44, height: 44)
+                HStack(spacing: 8) {
+                    if !store.sessions.isEmpty {
+                        Button { sharing = true } label: { PGIconButtonLabel(systemName: "square.and.arrow.up") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("공유 카드 만들기")
+                            .accessibilityIdentifier("mypage.share")
+                    }
+                    NavigationLink(value: MyRoute.settings) { PGIconButtonLabel(systemName: "gearshape.fill") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("설정")
+                        .accessibilityIdentifier("mypage.settings")
                 }
-                .accessibilityLabel("설정")
-                .accessibilityIdentifier("mypage.settings")
             }) {
                 statsCard
-                shareCard
                 physicalCard
                 strengthCard
                 stickerCard
-                titlesCard
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MyRoute.self) { route in
@@ -80,45 +85,20 @@ struct MyPageView: View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
         return HStack(spacing: 0) {
-            stat("이번 달 운동", "\(thisMonth.count)", "회")
-            Divider().frame(height: 34).overlay(.primary.opacity(0.15))
+            stat("이번 달", "\(thisMonth.count)", "회")
             stat("총 운동", "\(store.sessions.count)", "회")
-            Divider().frame(height: 34).overlay(.primary.opacity(0.15))
             stat("누적 무게", (store.lifetimeTotalKg / 1000).formatted(.number.precision(.fractionLength(1))), "t")
         }
-        .pgCard(padding: 14)
+        .pgCard()
         .accessibilityElement(children: .combine)
     }
 
     private func stat(_ title: String, _ value: String, _ unit: String) -> some View {
-        VStack(spacing: 3) {
-            Text(title).font(PGFont.label).muted()
-            PGNumber(value: value, unit: unit, size: 22)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 12, weight: .bold)).muted()
+            PGNumber(value: value, unit: unit, size: 24)
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: Share
-
-    @ViewBuilder
-    private var shareCard: some View {
-        if !store.sessions.isEmpty {
-            Button { sharing = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .bold))
-                        .frame(width: 44, height: 44).background(.primary.opacity(0.12), in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("공유 카드 만들기").font(PGFont.bodyBold)
-                        Text("지금까지의 기록을 사진에 올려요").font(.system(size: 12)).muted()
-                    }
-                    Spacer()
-                    PGChevron()
-                }
-                .pgCard(padding: 12)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("mypage.share")
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Physical
@@ -127,8 +107,8 @@ struct MyPageView: View {
     /// score (body fat and muscle) on the right. Same header as the strength card.
     private var physicalCard: some View {
         NavigationLink(value: MyRoute.physical) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack { Text("피지컬 점수").font(PGFont.label).muted(); Spacer(); PGChevron() }
+            VStack(alignment: .leading, spacing: PGMetric.gap) {
+                PGSectionHeader(title: "피지컬", more: true)
                 if let a = store.physicalAssessment {
                     let next = PhysicalGrade.allCases.first { $0 > a.grade }
                     HStack(alignment: .center, spacing: 16) {
@@ -175,8 +155,8 @@ struct MyPageView: View {
     private var strengthCard: some View {
         let parts = store.strengthByPart
         NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack { Text("스트렝스").font(PGFont.label).muted(); Spacer(); PGChevron() }
+            VStack(alignment: .leading, spacing: PGMetric.gap) {
+                PGSectionHeader(title: "스트렝스", more: true)
                 if let overall = store.overallStrengthLevel {
                     HStack(spacing: 16) {
                         VStack(spacing: 4) {
@@ -216,56 +196,50 @@ struct MyPageView: View {
 
     // MARK: Stickers and titles
 
+    /// The sticker book with the newest stickers, and the titles they earned underneath.
     private var stickerCard: some View {
         let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
         let recent = store.recentStickers(limit: 4)
-        return NavigationLink(value: MyRoute.stickers) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("스티커 도감").font(PGFont.label).muted()
-                    Spacer()
-                    Text("\(progress.owned) / \(progress.total.formatted())").font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
-                    PGChevron()
-                }
-                if recent.isEmpty {
-                    Image("Brand/silhouette").resizable().scaledToFit().frame(height: 58).opacity(0.18).frame(maxWidth: .infinity)
-                } else {
-                    HStack {
-                        ForEach(Array(recent.enumerated()), id: \.element.id) { index, sticker in
-                            StickerImage(sticker: sticker).frame(width: 62, height: 62)
-                                .rotationEffect(.degrees([-8, 7, -4, 9][index % 4]))
-                                .shadow(color: .black.opacity(0.4), radius: 2, y: 2)
-                                .frame(maxWidth: .infinity)
+        let earned = store.earnedTitles
+        return VStack(alignment: .leading, spacing: PGMetric.gap) {
+            NavigationLink(value: MyRoute.stickers) {
+                VStack(alignment: .leading, spacing: PGMetric.gap) {
+                    PGSectionHeader(title: "스티커 도감", detail: "\(progress.owned) / \(progress.total.formatted())", more: true)
+                    if recent.isEmpty {
+                        Image("Brand/silhouette").resizable().scaledToFit().frame(height: 58).opacity(0.18).frame(maxWidth: .infinity)
+                    } else {
+                        HStack {
+                            ForEach(Array(recent.enumerated()), id: \.element.id) { index, sticker in
+                                StickerImage(sticker: sticker).frame(width: 62, height: 62)
+                                    .rotationEffect(.degrees([-8, 7, -4, 9][index % 4]))
+                                    .shadow(color: .black.opacity(0.4), radius: 2, y: 2)
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
                     }
                 }
+                .contentShape(Rectangle())
             }
-            .pgCard(padding: 12)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mypage.stickers")
-    }
-
-    private var titlesCard: some View {
-        let earned = store.earnedTitles
-        return NavigationLink(value: MyRoute.titles) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("칭호").font(PGFont.label).muted()
-                    Spacer()
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("mypage.stickers")
+            NavigationLink(value: MyRoute.titles) {
+                HStack(spacing: 8) {
+                    Text("칭호").font(.system(size: 12, weight: .bold)).muted()
+                    if earned.isEmpty {
+                        Text("스티커를 모으면 받아요").font(.system(size: 12)).muted()
+                    } else {
+                        ChipFlow(items: earned.suffix(3).reversed().map(\.name), highlight: earned.last?.name)
+                    }
+                    Spacer(minLength: 0)
                     Text("\(earned.count) / \(StickerTitles.all().count)").font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
                     PGChevron()
                 }
-                if earned.isEmpty {
-                    Text("스티커를 모으면 칭호를 받아요").font(PGFont.bodyBold)
-                } else {
-                    ChipFlow(items: earned.suffix(4).reversed().map(\.name), highlight: earned.last?.name)
-                }
+                .contentShape(Rectangle())
             }
-            .pgCard(padding: 12)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("mypage.titles")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mypage.titles")
+        .pgCard()
     }
 }
 

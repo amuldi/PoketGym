@@ -359,16 +359,23 @@ private struct StickerRevealView: View {
 
 struct WorkoutResultView: View {
     @Environment(\.theme) private var theme
+    @Environment(AppNavigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let completion: WorkoutCompletion
     let report: WorkoutReport?
     let store: WorkoutStore
     @State private var showingShare = false
+    @State private var appeared = 0
+    /// Long-pressed sticker lifted off the page, and how far it has been dragged.
+    @State private var lifted = false
+    @State private var drag: CGSize = .zero
+    @State private var flying = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { showingShare = true } label: { Image(systemName: "square.and.arrow.up").font(.system(size: 20)) }
-                    .frame(width: 44, height: 44)
+                Button { showingShare = true } label: { PGIconButtonLabel(systemName: "square.and.arrow.up") }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("공유 카드 만들기")
                     .accessibilityIdentifier("result.share")
                 Spacer()
@@ -378,27 +385,28 @@ struct WorkoutResultView: View {
                 }
                 .accessibilityIdentifier("result.done")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, PGMetric.screenPadding)
             ScrollView {
-                VStack(spacing: 10) {
+                VStack(spacing: PGMetric.sectionGap) {
                     if let award = completion.award { hero(award) }
                     tiles
-                    musclesCard
-                    nextStickerCard
                     otherAwards
+                    nextStickerCard
+                    musclesCard
                     records
                     nextWorkout
                     analysis
-                    Text(EstimateDisclaimer.general).font(.system(size: 11)).muted().padding(.top, 6)
+                    Text(EstimateDisclaimer.general).font(.system(size: 11)).muted()
                 }
                 .padding(.horizontal, PGMetric.screenPadding)
-                .padding(.bottom, 30)
+                .padding(.top, 8).padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
         }
         .fullScreenCover(isPresented: $showingShare) {
             ShareStudioView(content: shareContent, store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .onAppear { Task { try? await Task.sleep(for: .milliseconds(250)); appeared += 1 } }
     }
 
     private var shareContent: ShareContent {
@@ -409,46 +417,94 @@ struct WorkoutResultView: View {
         return ShareContent(session: completion.session, store: store, awards: awards, recordText: record)
     }
 
+    /// The sticker is the hero: large and centered, rings spreading as it lands. Long-press lifts it;
+    /// swipe up sticks it on today's calendar cell.
     private func hero(_ award: StickerAward) -> some View {
-        HStack(spacing: 12) {
-            StickerImage(sticker: award.sticker).frame(width: 96, height: 96).rotationEffect(.degrees(-7))
-                .shadow(color: .black.opacity(0.4), radius: 4, y: 3)
-            VStack(alignment: .leading, spacing: 6) {
-                if award.isNew {
-                    Text("새 스티커").font(.system(size: 10, weight: .black)).padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
-                }
-                Text(award.phrase).font(PGFont.title).lineLimit(2).minimumScaleFactor(0.8)
-                    .accessibilityIdentifier("awardPhrase")
-                MetaLine([completion.session.date.formatted(.ko.month().day())])
+        VStack(spacing: 10) {
+            ZStack {
+                RippleRings(trigger: appeared, color: theme.bgBar, rings: 3, maxScale: 1.9)
+                    .frame(width: 150, height: 150)
+                StickerImage(sticker: award.sticker).frame(width: 190, height: 170)
+                    .rotationEffect(.degrees(lifted ? 2 : -5))
+                    .scaleEffect(lifted ? 1.08 : 1)
+                    .shadow(color: .black.opacity(lifted ? 0.45 : 0.35), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)
+                    .offset(drag)
+                    .offset(y: flying ? -900 : 0)
+                    .opacity(flying ? 0 : 1)
+                    .gesture(stickGesture(award))
+                    .sensoryFeedback(.impact(weight: .light), trigger: lifted) { _, new in new }
+                    .accessibilityAction(named: "달력에 붙이기") { stick(award) }
             }
-            Spacer(minLength: 0)
+            .frame(height: 190)
+            if award.isNew {
+                Text("새 스티커").font(.system(size: 11, weight: .black)).padding(.horizontal, 10).padding(.vertical, 4)
+                    .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
+            }
+            Text("\(award.phrase)만큼 들었어요").font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("awardPhrase")
+            MetaLine([completion.session.date.formatted(.ko.month().day().weekday(.wide))] + [completion.routineName].compactMap { $0 })
+            Text(lifted ? "위로 쓸어 올리면 오늘 달력에 붙어요" : "스티커를 길게 누르면 달력에 붙일 수 있어요")
+                .font(.system(size: 11)).muted()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stickGesture(_ award: StickerAward) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture())
+            .onChanged { value in
+                switch value {
+                case .first(true): withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { lifted = true }
+                case .second(true, let d): drag = CGSize(width: (d?.translation.width ?? 0) * 0.3, height: min(d?.translation.height ?? 0, 30))
+                default: break
+                }
+            }
+            .onEnded { value in
+                if case .second(true, let d) = value, (d?.translation.height ?? 0) < -80 {
+                    stick(award)
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { lifted = false; drag = .zero }
+                }
+            }
+    }
+
+    /// Sends the sticker flying up, then closes the result and lands it on today's calendar cell.
+    private func stick(_ award: StickerAward) {
+        withAnimation(.easeIn(duration: reduceMotion ? 0.01 : 0.45)) { flying = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 50 : 450))
+            navigator.tab = .home
+            navigator.stuckSticker = award.sticker.id
+            store.dismissCompletion()
         }
     }
 
+    /// Time (only when measured), sets and total weight in one row.
     private var tiles: some View {
         let session = completion.session
         let minutes = max(Int((session.sets.last?.date.timeIntervalSince(session.date) ?? 0) / 60), 0)
-        return HStack(spacing: 8) {
-            tile("시간", value: minutes > 0 ? "\(minutes)" : "-", unit: minutes > 0 ? "분" : nil)
-            tile("총 세트", value: "\(session.sets.count)", unit: nil)
+        return HStack(spacing: 0) {
+            if minutes > 0 { tile("시간", value: "\(minutes)", unit: "분") }
+            tile("세트", value: "\(session.sets.count)", unit: nil)
             tile("총 무게", value: session.volume.formatted(.number.precision(.fractionLength(0))), unit: "kg")
         }
+        .pgCard()
     }
 
     private func tile(_ title: String, value: String, unit: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(PGFont.label).muted()
-            PGNumber(value: value, unit: unit, size: 19)
+            Text(title).font(.system(size: 12, weight: .bold)).muted()
+            PGNumber(value: value, unit: unit, size: 24)
         }
-        .pgCard(padding: 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var musclesCard: some View {
         let levels = MuscleIntensity.levels(loads: MuscleLoadCalculator().load(for: [completion.session]))
-        return VStack(spacing: 6) {
+        return VStack(spacing: PGMetric.gap) {
             HStack {
-                Text("오늘 쓴 근육").font(PGFont.label).muted()
+                Text("오늘 쓴 근육").font(PGFont.section)
                 Spacer()
                 if let pr = completion.newRecords.first(where: { $0.kind == .e1RM }) {
                     Text("\(store.exercise(id: pr.exerciseID)?.displayName ?? pr.exerciseID) PR \(pr.current.kgText)")
@@ -462,51 +518,56 @@ struct WorkoutResultView: View {
         .pgCard()
     }
 
+    /// The week's progress toward its next sticker, as a tube of water.
     @ViewBuilder
     private var nextStickerCard: some View {
         if let next = store.stickerBook.nextTier(.weekly, after: completion.weekTotalKg) {
-            HStack(spacing: 12) {
-                SilhouetteFill(progress: completion.weekTotalKg / next, onCard: true).frame(width: 26, height: 40)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("다음 주간 스티커까지").font(PGFont.label).muted()
-                        Spacer()
-                        Text((next - completion.weekTotalKg).kgText).font(.system(size: 12, weight: .bold))
-                    }
-                    PGBar(fraction: completion.weekTotalKg / next, onCard: true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("다음 주간 스티커까지").font(PGFont.section)
+                    Spacer()
+                    Text((next - completion.weekTotalKg).kgText).font(.system(size: 13, weight: .black)).monospacedDigit()
                 }
+                WaveTube(fraction: completion.weekTotalKg / next, onCard: true)
             }
-            .pgCard(padding: 12)
+            .pgCard()
         }
     }
 
+    /// The other stickers of the workout as small cards: what it equals and which band it came from.
     @ViewBuilder
     private var otherAwards: some View {
         let others = ([completion.liftAward].compactMap { $0 }) + completion.weeklyAwards + completion.milestoneAwards
         if !others.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(others.enumerated()), id: \.offset) { index, award in
-                    if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
+            VStack(alignment: .leading, spacing: PGMetric.gap) {
+                Text("함께 받은 스티커").font(PGFont.section)
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        StickerImage(sticker: award.sticker).frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(award.phrase).font(.system(size: 14, weight: .bold)).lineLimit(1)
-                            Text(award.band.displayName).font(PGFont.label).muted()
+                        ForEach(Array(others.enumerated()), id: \.offset) { _, award in
+                            VStack(alignment: .leading, spacing: 6) {
+                                StickerImage(sticker: award.sticker).frame(width: 76, height: 60)
+                                    .frame(maxWidth: .infinity)
+                                Text(award.phrase).font(.system(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
+                                Text(award.band.displayName).font(.system(size: 10, weight: .bold))
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(.primary.opacity(0.12), in: Capsule())
+                            }
+                            .padding(12)
+                            .frame(width: 136, alignment: .leading)
+                            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
                         }
-                        Spacer()
                     }
-                    .padding(.vertical, 6)
                 }
             }
-            .pgCard(padding: 10)
         }
     }
 
+    /// Every record of the workout in one card.
     @ViewBuilder
     private var records: some View {
         if !completion.newRecords.isEmpty {
-            VStack(spacing: 0) {
-                HStack { Text("새 기록").font(PGFont.label).muted(); Spacer() }.padding(.bottom, 4)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("새 기록 \(completion.newRecords.count)개").font(PGFont.section)
                 ForEach(completion.newRecords) { r in
                     HStack {
                         Text("\(store.exercise(id: r.exerciseID)?.displayName ?? r.exerciseID)  \(r.kind.displayName)")
@@ -514,7 +575,6 @@ struct WorkoutResultView: View {
                         Spacer()
                         Text(r.current.kgText).font(.system(size: 14, weight: .bold)).monospacedDigit()
                     }
-                    .frame(minHeight: 32)
                 }
             }
             .pgCard()
@@ -528,7 +588,7 @@ struct WorkoutResultView: View {
             .suggestions(after: completion.session, sessions: store.sessions, reviews: store.reviews)
         if !advice.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("다음 운동 제안").font(PGFont.label).muted().padding(.bottom, 6)
+                Text("다음 운동 제안").font(PGFont.section).padding(.bottom, 6)
                 ForEach(Array(advice.enumerated()), id: \.element.id) { index, a in
                     if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
                     HStack(alignment: .top, spacing: 10) {

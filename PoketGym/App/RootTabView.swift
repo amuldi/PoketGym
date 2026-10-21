@@ -10,7 +10,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: "홈"
         case .routine: "루틴"
         case .insight: "분석"
-        case .mypage: "마이페이지"
+        case .mypage: "마이"
         }
     }
 
@@ -60,6 +60,8 @@ struct RootTabView: View {
                                                       insightPage: page, myPath: MyPageView.initialPath()))
     }
 
+    private var surface: SurfaceStyle { SurfaceStyle(rawValue: surfaceRaw) ?? .flat }
+
     private var theme: Theme {
         Theme.named(ProcessInfo.processInfo.environment["PG_THEME"] ?? themeID)
     }
@@ -90,17 +92,21 @@ struct RootTabView: View {
         .sheet(isPresented: $showingStart) {
             StartSheet(store: workoutStore) { showingStart = false; showingActive = true }
                 .environment(\.theme, theme)
+                .environment(\.surfaceStyle, surface)
                 .preferredColorScheme(theme.colorScheme)
         }
         .fullScreenCover(isPresented: $showingActive) {
             NavigationStack { ActiveWorkoutView(store: workoutStore) }
                 .environment(\.theme, theme)
+                .environment(\.surfaceStyle, surface)
                 .preferredColorScheme(theme.colorScheme)
         }
         .overlay {
             if let completion = workoutStore.pendingCompletion {
                 PostWorkoutView(completion: completion, store: workoutStore)
                     .environment(\.theme, theme)
+                    .environment(\.surfaceStyle, surface)
+                    .environment(navigator)
                     .transition(.move(edge: .bottom))
             }
         }
@@ -159,18 +165,31 @@ struct RootTabView: View {
 // MARK: - Tab bar
 
 /// Floating tab bar: the four tabs in one rounded bar, and the start button as its own circle on the
-/// right (the start button turns into a dumbbell while a workout is running).
+/// right (the start button turns into a dumbbell while a workout is running). The selection moves
+/// like a drop of water: the leading edge races ahead, the trailing edge follows, so it stretches
+/// toward the new tab and settles there.
 struct PGTabBar: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var tab: AppTab
     let hasActiveWorkout: Bool
     let onStart: () -> Void
-    @Namespace private var selection
+    /// Left and right edge of the selection, in tab indexes.
+    @State private var lead = 0.0
+    @State private var trail = 0.0
 
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 0) {
                 ForEach(AppTab.allCases) { item in button(item) }
+            }
+            .background(alignment: .leading) {
+                GeometryReader { proxy in
+                    let w = proxy.size.width / CGFloat(AppTab.allCases.count)
+                    Capsule().fill(ink.opacity(0.12))
+                        .frame(width: w * CGFloat(trail - lead + 1), height: proxy.size.height)
+                        .offset(x: w * CGFloat(lead))
+                }
             }
             .padding(5)
             .frame(height: 64)
@@ -196,7 +215,23 @@ struct PGTabBar: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         )
-        .animation(.snappy(duration: 0.25), value: tab)
+        .onAppear { lead = Self.index(tab); trail = lead }
+        .onChange(of: tab) { old, new in moveSelection(from: Self.index(old), to: Self.index(new)) }
+    }
+
+    static func index(_ tab: AppTab) -> Double { Double(AppTab.allCases.firstIndex(of: tab) ?? 0) }
+
+    private func moveSelection(from old: Double, to new: Double) {
+        guard !reduceMotion else { lead = new; trail = new; return }
+        let fast = Animation.spring(response: 0.26, dampingFraction: 0.82)
+        let slow = Animation.spring(response: 0.48, dampingFraction: 0.72).delay(0.05)
+        if new > old {
+            withAnimation(fast) { trail = new }
+            withAnimation(slow) { lead = new }
+        } else {
+            withAnimation(fast) { lead = new }
+            withAnimation(slow) { trail = new }
+        }
     }
 
     /// The bar is the card color, nudged toward the text color when the card matches the background.
@@ -216,9 +251,6 @@ struct PGTabBar: View {
             }
             .frame(maxWidth: .infinity).frame(height: 54)
             .foregroundStyle(ink.opacity(on ? 1 : 0.5))
-            .background {
-                if on { Capsule().fill(ink.opacity(0.12)).matchedGeometryEffect(id: "tab", in: selection) }
-            }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

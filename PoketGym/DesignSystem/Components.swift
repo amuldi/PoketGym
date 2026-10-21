@@ -38,22 +38,20 @@ private struct CardModifier: ViewModifier {
                 .background(theme.cardColor, in: RoundedRectangle(cornerRadius: PGMetric.cardRadius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: PGMetric.cardRadius, style: .continuous))
         case .flat:
-            // Same content on the background: colors inside are picked against the background, and
-            // a hairline under each section keeps the grouping.
+            // Same content on the background: colors inside are picked against the background.
+            // Sections are told apart by spacing alone, never by lines.
             content
-                .padding(.vertical, max(padding - 2, 8))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(theme.text)
                 .environment(\.theme, theme.onBackground)
                 .contentShape(Rectangle())
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.text.opacity(0.12)).frame(height: 1) }
         }
     }
 }
 
 extension View {
     /// Rounded card in the theme's card color; text inside switches to the readable ink.
-    func pgCard(padding: CGFloat = 14) -> some View { modifier(CardModifier(padding: padding)) }
+    func pgCard(padding: CGFloat = PGMetric.cardPadding) -> some View { modifier(CardModifier(padding: padding)) }
 
     /// Secondary text on any background.
     func muted() -> some View { opacity(Theme.mutedOpacity) }
@@ -61,12 +59,15 @@ extension View {
 
 // MARK: - Screen
 
-/// Themed full-screen container: background, large display title, scrolling content.
+/// Themed full-screen container: background, large display title, scrolling content. Once the
+/// title scrolls away a small title sticks to the top on the background color, so content never
+/// shows through under the status bar.
 struct PGScreen<Content: View, Trailing: View>: View {
     @Environment(\.theme) private var theme
     let title: String?
     let trailing: Trailing
     let content: Content
+    @State private var titleOffset: CGFloat = 0
 
     init(title: String? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -75,26 +76,95 @@ struct PGScreen<Content: View, Trailing: View>: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             theme.bg.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: PGMetric.gap) {
+                VStack(alignment: .leading, spacing: PGMetric.sectionGap) {
                     if let title {
                         HStack {
                             Text(title).font(PGFont.display(34)).accessibilityAddTraits(.isHeader)
                             Spacer()
                             trailing
                         }
-                        .padding(.top, 4)
+                        .frame(minHeight: 44)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: TitleOffsetKey.self, value: proxy.frame(in: .named("pgscreen")).minY)
+                            }
+                        }
                     }
                     content
                 }
                 .padding(.horizontal, PGMetric.screenPadding)
-                .padding(.bottom, 110)
+                .padding(.top, title == nil ? 0 : 4)
+                .padding(.bottom, PGMetric.tabBarClearance)
                 .foregroundStyle(theme.text)
             }
+            .coordinateSpace(name: "pgscreen")
             .scrollIndicators(.hidden)
+            .onPreferenceChange(TitleOffsetKey.self) { titleOffset = $0 }
+            if let title { compactBar(title) }
         }
+    }
+
+    /// Small sticky title; appears once the large title has scrolled up under it.
+    private func compactBar(_ title: String) -> some View {
+        let scrolled = titleOffset < -2
+        let compact = titleOffset < -40
+        return Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.text)
+            .opacity(compact ? 1 : 0)
+            .frame(maxWidth: .infinity).frame(height: 44)
+            .background(theme.bg.opacity(scrolled ? 0.96 : 0).ignoresSafeArea(edges: .top))
+            .animation(.easeOut(duration: 0.18), value: compact)
+            .animation(.easeOut(duration: 0.18), value: scrolled)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct TitleOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Section heading: 13pt bold name, optional detail on the right and a "자세히" hint when the
+/// section opens somewhere.
+struct PGSectionHeader: View {
+    let title: String
+    var detail: String? = nil
+    var more = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(PGFont.section).lineLimit(1)
+            Spacer(minLength: 8)
+            if let detail { Text(detail).font(.system(size: 12, weight: .bold)).monospacedDigit().lineLimit(1).muted() }
+            if more {
+                HStack(spacing: 2) {
+                    Text("자세히")
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                }
+                .font(.system(size: 12, weight: .semibold)).opacity(0.6)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 40pt round icon button content. Only the main action of a screen is filled; the rest use the card color.
+struct PGIconButtonLabel: View {
+    @Environment(\.theme) private var theme
+    let systemName: String
+    var filled = false
+
+    var body: some View {
+        Image(systemName: systemName).font(.system(size: 16, weight: .bold))
+            .frame(width: 40, height: 40)
+            .foregroundStyle(filled ? theme.onActionFill : (theme.card == theme.background ? theme.text : theme.cardText))
+            .background(filled ? AnyShapeStyle(theme.actionFill)
+                               : (theme.card == theme.background ? AnyShapeStyle(theme.text.opacity(0.1)) : AnyShapeStyle(theme.cardColor)),
+                        in: Circle())
+            .contentShape(Circle())
     }
 }
 

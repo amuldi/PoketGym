@@ -8,6 +8,8 @@ final class AppNavigator {
     var tab: AppTab
     var insightPage: InsightsView.Page
     var myPath: [MyRoute]
+    /// A sticker the result screen just sent to today's calendar cell; the calendar bounces it in and clears it.
+    var stuckSticker: String?
 
     init(tab: AppTab = .home, insightPage: InsightsView.Page = .today, myPath: [MyRoute] = []) {
         self.tab = tab

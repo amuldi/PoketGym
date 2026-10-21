@@ -103,7 +103,7 @@ struct WeeklyTrendCard: View {
         let weeks = weeks
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("최근 8주 볼륨").font(PGFont.label).muted()
+                Text("최근 8주 볼륨").font(PGFont.section)
                 Spacer()
                 if weeks.count >= 3, weeks[weeks.count - 3].tons > 0 {
                     let full = weeks[weeks.count - 2].tons, before = weeks[weeks.count - 3].tons
@@ -133,7 +133,7 @@ struct TopLiftsCard: View {
         let top = records.compactMap { id, record in record.bestE1RM.map { (id, $0.value) } }.sorted { $0.1 > $1.1 }.prefix(4)
         if !top.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("종목별 최고 추정 1RM").font(PGFont.label).muted()
+                Text("종목별 최고 추정 1RM").font(PGFont.section)
                 let maxValue = top.first?.1 ?? 1
                 ForEach(Array(top), id: \.0) { id, value in
                     PGMeter(title: store.exercise(id: id)?.displayName ?? id, value: value.kgText, fraction: value / maxValue)
@@ -184,7 +184,7 @@ struct HealthPage: View {
         let mean = average.isEmpty ? 0 : average.reduce(0, +) / Double(average.count)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("최근 7일 수면").font(PGFont.label).muted()
+                Text("최근 7일 수면").font(PGFont.section)
                 Spacer()
                 PGNumber(value: String(format: "%.1f", mean), unit: "시간 평균", size: 18)
             }
@@ -233,7 +233,7 @@ struct HealthPage: View {
         if !good.isEmpty, !short.isEmpty {
             let a = good.reduce(0, +) / Double(good.count), b = short.reduce(0, +) / Double(short.count)
             VStack(alignment: .leading, spacing: 8) {
-                Text("수면과 운동").font(PGFont.label).muted()
+                Text("수면과 운동").font(PGFont.section)
                 Text(a >= b ? "7시간 이상 잔 날 볼륨이 \(InsightsView.signedPercent(a / b - 1)) 높았어요"
                             : "수면이 짧은 날에도 볼륨은 비슷했어요")
                     .font(PGFont.bodyBold)
@@ -256,7 +256,7 @@ struct BodyTrendCard: View {
         if let latest = entries.last {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("체성분").font(PGFont.label).muted()
+                    Text("체성분").font(PGFont.section)
                     Spacer()
                     Text(latest.date.formatted(.ko.month().day())).font(.system(size: 11)).muted()
                 }
@@ -281,12 +281,15 @@ struct BodyTrendCard: View {
 /// Conclusion first: the most tired muscle and overall recovery in one line, then the body colored
 /// by recovery state (coral, amber, blue; never the heat color), then each trained muscle as blocks.
 struct RecoveryMapCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let store: WorkoutStore
+    /// Muscles still recovering glow slowly on a four-second breath; recovered ones stay still.
+    @State private var breathe = false
 
     var body: some View {
         let summary = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now))
         VStack(alignment: .leading, spacing: 12) {
-            Text("회복 지도").font(PGFont.label).muted()
+            Text("회복 지도").font(PGFont.section)
             VStack(alignment: .leading, spacing: 3) {
                 Text(summary.headline).font(PGFont.question)
                     .accessibilityIdentifier("recovery.headline")
@@ -295,10 +298,21 @@ struct RecoveryMapCard: View {
                 }
             }
             if !summary.trained.isEmpty {
-                MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
-                             height: 170,
-                             colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
-                    .frame(maxWidth: .infinity)
+                let tired = summary.trained.filter { $0.status != .recovered }
+                ZStack {
+                    MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
+                                 height: 170,
+                                 colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
+                    if !tired.isEmpty, !reduceMotion {
+                        MuscleFigure(levels: Dictionary(uniqueKeysWithValues: tired.map { ($0.muscle, MuscleIntensity.high) }),
+                                     height: 170,
+                                     colors: Dictionary(uniqueKeysWithValues: tired.map { ($0.muscle, Color(hex: $0.status.hex)) }))
+                            .opacity(breathe ? 0.7 : 0)
+                            .accessibilityHidden(true)
+                            .onAppear { withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathe = true } }
+                    }
+                }
+                .frame(maxWidth: .infinity)
                 HStack(spacing: 14) {
                     ForEach([RecoveryStatus.fatigued, .recovering, .recovered], id: \.self) { status in
                         HStack(spacing: 5) {

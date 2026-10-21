@@ -26,6 +26,8 @@ struct WorkoutCompletion: Identifiable, Sendable {
     /// Extra stickers for lifetime-total milestones crossed by this session.
     let milestoneAwards: [StickerAward]
     let newRecords: [NewRecord]
+    /// The routine the workout was started from, if any.
+    var routineName: String? = nil
 
     var id: UUID { session.id }
 }
@@ -177,6 +179,7 @@ final class WorkoutStore {
         sessions.sort { $0.date > $1.date }
         persist { try $0.completeActiveWorkout(with: session) }
         recordCompletion(for: session, previousLifetimeKg: previousLifetimeKg)
+        pendingCompletion?.routineName = workout.routineName
         return session
     }
 

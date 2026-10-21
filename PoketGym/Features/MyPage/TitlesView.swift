@@ -21,7 +21,7 @@ struct TitlesView: View {
             }
             .padding(.top, 4)
             VStack(alignment: .leading, spacing: 10) {
-                Text("받은 칭호").font(PGFont.label).muted()
+                Text("받은 칭호").font(PGFont.section)
                 if earnedIDs.isEmpty {
                     Text("스티커를 모으면 칭호를 받아요").font(PGFont.bodyBold)
                 } else {
@@ -32,7 +32,7 @@ struct TitlesView: View {
             .pgCard()
             if !locked.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("가까운 칭호").font(PGFont.label).muted()
+                    Text("가까운 칭호").font(PGFont.section)
                     ForEach(locked.prefix(3), id: \.0.id) { title, p in
                         VStack(spacing: 5) {
                             HStack {
