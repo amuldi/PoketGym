@@ -126,7 +126,8 @@ enum StickerTitles {
     /// How close the user is to earning `title`, 0...1, with a "4 / 10" style label.
     static func progress(of title: StickerTitle, _ progress: TitleProgress,
                          collections: [StickerCollection] = StickerCollections.all,
-                         totalStickers: Int = StickerCatalog.all.count) -> (fraction: Double, label: String) {
+                         totalStickers: Int = StickerCatalog.all.count,
+                         unit: WeightUnit = .current) -> (fraction: Double, label: String) {
         func ratio(_ value: Double, _ goal: Double) -> Double { goal > 0 ? min(value / goal, 1) : 0 }
         switch title.rule {
         case .collectionHalf(let id), .collectionComplete(let id):
@@ -139,10 +140,16 @@ enum StickerTitles {
         case .allStickers:
             return (ratio(Double(progress.owned.count), Double(totalStickers)), "\(progress.owned.count) / \(totalStickers)")
         case .weekKg(let kg):
-            return (ratio(progress.bestWeekKg, kg), "\(tons(min(progress.bestWeekKg, kg))) / \(weightLabel(kg))")
+            return (ratio(progress.bestWeekKg, kg), weightProgress(progress.bestWeekKg, of: kg, unit: unit))
         case .lifetimeKg(let kg):
-            return (ratio(progress.lifetimeKg, kg), "\(tons(min(progress.lifetimeKg, kg))) / \(weightLabel(kg))")
+            return (ratio(progress.lifetimeKg, kg), weightProgress(progress.lifetimeKg, of: kg, unit: unit))
         }
+    }
+
+    /// "28.9 / 30톤" in kg; "63.7 / 66.1k lb" in pounds. Title names keep their tonnes either way.
+    private static func weightProgress(_ value: Double, of goal: Double, unit: WeightUnit) -> String {
+        guard unit == .lb else { return "\(tons(min(value, goal))) / \(weightLabel(goal))" }
+        return "\(unit.big(min(value, goal)).value) / \(weightLabel(goal, unit: unit))"
     }
 
     /// Progress in the goal's unit, so both sides of "28.9 / 30톤" read the same way.
@@ -150,9 +157,12 @@ enum StickerTitles {
         (kg / 1_000).formatted(.number.precision(.fractionLength(kg >= 100_000 ? 0 : 1)))
     }
 
-    /// "10톤", "2,000톤" for whole tonnes, otherwise "750kg".
-    static func weightLabel(_ kg: Double) -> String {
-        kg >= 1_000 && kg.truncatingRemainder(dividingBy: 1_000) == 0
+    /// "10톤", "2,000톤" for whole tonnes, otherwise "750kg". In pounds: "22.0k lb", "1,653lb".
+    static func weightLabel(_ kg: Double, unit: WeightUnit = .current) -> String {
+        if unit == .lb {
+            return kg >= 1_000 ? unit.big(kg).value + unit.big(kg).unit : unit.number(kg) + unit.symbol
+        }
+        return kg >= 1_000 && kg.truncatingRemainder(dividingBy: 1_000) == 0
             ? "\((kg / 1_000).formatted(.number.precision(.fractionLength(0))))톤"
             : "\(kg.formatted(.number.precision(.fractionLength(0))))kg"
     }

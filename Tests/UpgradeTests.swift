@@ -187,3 +187,33 @@ final class CompletionPassTests: XCTestCase {
         XCTAssertEqual(calendar.dateComponents([.month, .day, .hour], from: next), DateComponents(month: 11, day: 11, hour: 9))
     }
 }
+
+/// The last UX pass: lift stickers people can picture, pound labels on titles, and chips in lists.
+final class UXPassTests: XCTestCase {
+    private func sticker(_ id: String, _ category: Sticker.Category, kg: Double) -> Sticker {
+        Sticker(id: id, nameKo: id, category: category, counter: "마리", kg: kg, weightNote: "", credit: .inHouse)
+    }
+
+    func testLiftBandPrefersFamiliarWeights() {
+        let book = StickerBook(stickers: [sticker("phoenix", .mythical, kg: 20), sticker("raptor", .dinosaur, kg: 20),
+                                          sticker("dog", .animal, kg: 20)])
+        for _ in 0..<20 {
+            XCTAssertEqual(book.award(.lift, valueKg: 100, owned: [])?.sticker.id, "dog")
+        }
+        // Once the familiar one is owned, the others are still collectible.
+        XCTAssertNotEqual(book.award(.lift, valueKg: 100, owned: ["dog"])?.sticker.id, "dog")
+    }
+
+    func testTitleProgressInPounds() {
+        let week = StickerTitles.all().first { $0.name == "주간 10톤" }!
+        let progress = TitleProgress(owned: [], bestWeekKg: 5_000, lifetimeKg: 0)
+        XCTAssertEqual(StickerTitles.progress(of: week, progress, unit: .lb).label, "11.0 / 22.0k lb")
+        XCTAssertEqual(StickerTitles.progress(of: week, progress, unit: .kg).label, "5.0 / 10톤")
+        XCTAssertEqual(StickerTitles.weightLabel(700, unit: .lb), "1,543lb")
+    }
+
+    func testMainMusclesStrongestFirst() {
+        let levels: [Muscle: MuscleIntensity] = [.triceps: .moderate, .chest: .high, .shoulder: .low, .back: .none]
+        XCTAssertEqual(levels.mainMuscles(), [.chest, .triceps])
+    }
+}

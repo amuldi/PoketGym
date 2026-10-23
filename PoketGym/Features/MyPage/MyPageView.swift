@@ -39,18 +39,10 @@ struct MyPageView: View {
     var body: some View {
         NavigationStack(path: Binding(get: { navigator.myPath }, set: { navigator.myPath = $0 })) {
             PGScreen(title: "MY PAGE", trailing: {
-                HStack(spacing: 8) {
-                    if !store.sessions.isEmpty {
-                        Button { sharing = true } label: { PGIconButtonLabel(systemName: "square.and.arrow.up") }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("지금까지의 기록 카드 만들기")
-                            .accessibilityIdentifier("mypage.share")
-                    }
-                    NavigationLink(value: MyRoute.settings) { PGIconButtonLabel(systemName: "gearshape.fill") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("설정")
-                        .accessibilityIdentifier("mypage.settings")
-                }
+                NavigationLink(value: MyRoute.settings) { PGIconButtonLabel(systemName: "gearshape.fill") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("설정")
+                    .accessibilityIdentifier("mypage.settings")
             }) {
                 statsCard
                 physicalCard
@@ -85,13 +77,32 @@ struct MyPageView: View {
     private var statsCard: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
-        return HStack(spacing: 0) {
-            stat("이번 달", "\(thisMonth.count)", "회")
-            stat("총 운동", "\(store.sessions.count)", "회")
-            stat("누적 무게", WeightUnit.current.big(store.lifetimeTotalKg).value, WeightUnit.current.big(store.lifetimeTotalKg).unit)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 0) {
+                stat("이번 달", "\(thisMonth.count)", "회")
+                stat("총 운동", "\(store.sessions.count)", "회")
+                stat("누적 무게", WeightUnit.current.big(store.lifetimeTotalKg).value, WeightUnit.current.big(store.lifetimeTotalKg).unit)
+            }
+            .accessibilityElement(children: .combine)
+            // Sharing the totals sits under the totals, not as a second icon next to settings.
+            if !store.sessions.isEmpty {
+                Button { sharing = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up").font(.pg(size: 12, weight: .bold))
+                        Text("누적 기록 카드 만들기").font(.pg(size: 12, weight: .semibold))
+                        Spacer(minLength: 0)
+                        PGChevron()
+                    }
+                    .muted()
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { Divider().overlay(.primary.opacity(0.1)).offset(y: -6) }
+                .accessibilityIdentifier("mypage.share")
+            }
         }
         .pgCard()
-        .accessibilityElement(children: .combine)
     }
 
     private func stat(_ title: String, _ value: String, _ unit: String) -> some View {

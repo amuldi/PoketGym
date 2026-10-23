@@ -82,7 +82,7 @@ struct PGScreen<Content: View, Trailing: View>: View {
                 VStack(alignment: .leading, spacing: PGMetric.sectionGap) {
                     if let title {
                         HStack {
-                            Text(title).font(PGFont.display(34)).accessibilityAddTraits(.isHeader)
+                            Text(title).font(PGFont.display(32)).accessibilityAddTraits(.isHeader)
                             Spacer()
                             trailing
                         }
@@ -202,6 +202,38 @@ struct MetaLine: View {
         .font(.pg(size: 12))
         .opacity(Theme.mutedOpacity)
         .lineLimit(1)
+    }
+}
+
+/// The main body parts of an exercise or routine as small chips ("가슴", "삼두"). Lists use these
+/// instead of body figures; figures stay on the analysis body and the workout result.
+struct MuscleChips: View {
+    let muscles: [Muscle]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(muscles, id: \.self) { muscle in
+                Text(muscle.displayName).font(.pg(size: 11, weight: .bold))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(.primary.opacity(0.1), in: Capsule())
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+extension Exercise {
+    /// The muscles it works hardest, strongest first.
+    func mainMuscles(_ limit: Int = 2) -> [Muscle] {
+        Array(contributions.sorted { $0.weight > $1.weight }.map(\.muscle).prefix(limit))
+    }
+}
+
+extension Dictionary where Key == Muscle, Value == MuscleIntensity {
+    /// The most worked muscles, for chips.
+    func mainMuscles(_ limit: Int = 2) -> [Muscle] {
+        Array(filter { $0.value != .none }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }.map(\.key).prefix(limit))
     }
 }
 

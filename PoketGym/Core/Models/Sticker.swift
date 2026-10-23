@@ -63,4 +63,6 @@ struct Sticker: Identifiable, Hashable, Sendable {
 
     var imageName: String { "Stickers/\(id)" }
     var isIllustration: Bool { credit.isInHouse }
+    /// A weight people can picture: not a myth, a legendary weapon or a fossil estimate.
+    var hasFamiliarWeight: Bool { ![.mythical, .legendaryWeapon, .dinosaur].contains(category) }
 }

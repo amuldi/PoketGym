@@ -108,6 +108,10 @@ extension Theme {
 
     static let `default` = all[0]
 
+    /// The picker's first row: six looks that differ from each other, dark and light.
+    static let recommendedIDs = ["MONO", "COBALT", "LIME", "KRAFT", "SALMON", "INDIGO"]
+    static var recommended: [Theme] { recommendedIDs.compactMap { id in all.first { $0.id == id } } }
+
     static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? .default }
 }
 

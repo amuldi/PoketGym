@@ -82,12 +82,12 @@ final class PoketGymUITests: XCTestCase {
             screenshot(app, "pack")
             pack.tap()             // tear the pack open
         }
-        let reveal = app.descendants(matching: .any)["reveal"]
-        if reveal.waitForExistence(timeout: 5) {
+        // The stickers come out on the pack's screen; the result is one button below them.
+        let toResult = app.buttons["reveal.result"]
+        if toResult.waitForExistence(timeout: 5) {
+            XCTAssertTrue(app.descendants(matching: .any)["reveal"].firstMatch.exists)
             screenshot(app, "reveal")
-            for _ in 0..<12 where reveal.waitForExistence(timeout: 1) {
-                reveal.tap()       // skip the animation, then continue to the next sticker or the result
-            }
+            toResult.tap()
         }
         XCTAssertTrue(app.staticTexts["awardPhrase"].waitForExistence(timeout: 5))
         screenshot(app, "result")

@@ -98,7 +98,10 @@ struct StickerBook: Sendable {
         guard let top = tiers.last else { return nil }
         let fresh = tiers.flatMap { byTier[$0] ?? [] }.filter { !owned.contains($0.id) }
         let readable = fresh.filter { $0.kg * Self.readableCount >= valueKg }
-        let pool = !readable.isEmpty ? readable : (fresh.isEmpty ? byTier[top] ?? [] : fresh)
+        var pool = !readable.isEmpty ? readable : (fresh.isEmpty ? byTier[top] ?? [] : fresh)
+        // A single set is compared with things whose weight can be pictured; myths and dinosaurs
+        // come only once those run out, so they stay collectible.
+        if band == .lift, pool.contains(where: \.hasFamiliarWeight) { pool = pool.filter(\.hasFamiliarWeight) }
         guard let sticker = pool.randomElement(using: &rng) else { return nil }
         return StickerAward(sticker: sticker, tierKg: Self.tier(forKg: sticker.kg), totalKg: valueKg, band: band, isNew: !fresh.isEmpty)
     }

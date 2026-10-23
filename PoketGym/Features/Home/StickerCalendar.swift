@@ -121,7 +121,8 @@ private struct DayCell: View {
                     Text("+\(stickers.count - 1)").font(.pg(size: 9, weight: .bold)).monospacedDigit()
                         .padding(.horizontal, 3).frame(height: 13)
                         .background(theme.cardColor.opacity(0.9), in: Capsule())
-                        .frame(width: w - 2, height: Self.height - 2, alignment: .bottomTrailing)
+                        // Kept inside its own cell, clear of the next day's number.
+                        .frame(width: w - 4, height: Self.height - 4, alignment: .bottomTrailing)
                 }
             }
         }
