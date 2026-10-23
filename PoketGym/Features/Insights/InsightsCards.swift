@@ -281,10 +281,7 @@ struct BodyTrendCard: View {
 /// Conclusion first: the most tired muscle and overall recovery in one line, then the body colored
 /// by recovery state (coral, amber, blue; never the heat color), then each trained muscle as blocks.
 struct RecoveryMapCard: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let store: WorkoutStore
-    /// Muscles still recovering glow slowly on a four-second breath; recovered ones stay still.
-    @State private var breathe = false
 
     var body: some View {
         let summary = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now))
@@ -298,21 +295,10 @@ struct RecoveryMapCard: View {
                 }
             }
             if !summary.trained.isEmpty {
-                let tired = summary.trained.filter { $0.status != .recovered }
-                ZStack {
-                    MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
-                                 height: 170,
-                                 colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
-                    if !tired.isEmpty, !reduceMotion {
-                        MuscleFigure(levels: Dictionary(uniqueKeysWithValues: tired.map { ($0.muscle, MuscleIntensity.high) }),
-                                     height: 170,
-                                     colors: Dictionary(uniqueKeysWithValues: tired.map { ($0.muscle, Color(hex: $0.status.hex)) }))
-                            .opacity(breathe ? 0.7 : 0)
-                            .accessibilityHidden(true)
-                            .onAppear { withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathe = true } }
-                    }
-                }
-                .frame(maxWidth: .infinity)
+                MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
+                             height: 170,
+                             colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
+                    .frame(maxWidth: .infinity)
                 HStack(spacing: 14) {
                     ForEach([RecoveryStatus.fatigued, .recovering, .recovered], id: \.self) { status in
                         HStack(spacing: 5) {
@@ -334,6 +320,7 @@ struct RecoveryMapCard: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+                .transaction { $0.animation = nil }
             }
         }
         .pgCard()

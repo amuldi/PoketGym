@@ -123,11 +123,16 @@ struct RecoveryEstimator: Sendable {
 
 /// One-line conclusion for the recovery map: the most tired muscle and the overall recovery.
 struct RecoverySummary: Sendable, Equatable {
-    /// Muscles trained within the lookback window, most tired first.
+    /// Muscles trained within the lookback window, most tired first. Ties at the displayed percent keep
+    /// `Muscle.allCases` order, so rows don't swap places as readiness creeps up between renders.
     let trained: [MuscleRecovery]
 
     init(_ recoveries: [MuscleRecovery]) {
-        trained = recoveries.filter { $0.status != .noRecentStimulus }.sorted { $0.readiness < $1.readiness }
+        let order = Dictionary(uniqueKeysWithValues: Muscle.allCases.enumerated().map { ($1, $0) })
+        trained = recoveries.filter { $0.status != .noRecentStimulus }.sorted {
+            let (a, b) = (Int(($0.readiness * 100).rounded()), Int(($1.readiness * 100).rounded()))
+            return a != b ? a < b : order[$0.muscle, default: 0] < order[$1.muscle, default: 0]
+        }
     }
 
     /// Mean readiness of the trained muscles; nil with nothing trained.
