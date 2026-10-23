@@ -111,7 +111,7 @@ struct PGScreen<Content: View, Trailing: View>: View {
     private func compactBar(_ title: String) -> some View {
         let scrolled = titleOffset < -2
         let compact = titleOffset < -40
-        return Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.text)
+        return Text(title).font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.text)
             .opacity(compact ? 1 : 0)
             .frame(maxWidth: .infinity).frame(height: 44)
             .background(theme.bg.opacity(scrolled ? 0.96 : 0).ignoresSafeArea(edges: .top))
@@ -138,13 +138,13 @@ struct PGSectionHeader: View {
         HStack(spacing: 6) {
             Text(title).font(PGFont.section).lineLimit(1)
             Spacer(minLength: 8)
-            if let detail { Text(detail).font(.system(size: 12, weight: .bold)).monospacedDigit().lineLimit(1).muted() }
+            if let detail { Text(detail).font(.pg(size: 12, weight: .bold)).monospacedDigit().lineLimit(1).muted() }
             if more {
                 HStack(spacing: 2) {
                     Text("자세히")
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    Image(systemName: "chevron.right").font(.pg(size: 10, weight: .bold))
                 }
-                .font(.system(size: 12, weight: .semibold)).opacity(0.6)
+                .font(.pg(size: 12, weight: .semibold)).opacity(0.6)
             }
         }
         .accessibilityElement(children: .combine)
@@ -158,7 +158,7 @@ struct PGIconButtonLabel: View {
     var filled = false
 
     var body: some View {
-        Image(systemName: systemName).font(.system(size: 16, weight: .bold))
+        Image(systemName: systemName).font(.pg(size: 16, weight: .bold))
             .frame(width: 40, height: 40)
             .foregroundStyle(filled ? theme.onActionFill : (theme.card == theme.background ? theme.text : theme.cardText))
             .background(filled ? AnyShapeStyle(theme.actionFill)
@@ -199,7 +199,7 @@ struct MetaLine: View {
         HStack(spacing: 10) {
             ForEach(items, id: \.self) { Text($0) }
         }
-        .font(.system(size: 12))
+        .font(.pg(size: 12))
         .opacity(Theme.mutedOpacity)
         .lineLimit(1)
     }
@@ -216,7 +216,7 @@ struct PGButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .bold))
+            .font(.pg(size: 15, weight: .bold))
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(kind == .primary ? theme.onAccent : theme.cardText)
@@ -233,7 +233,7 @@ struct PGPill: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 12, weight: .bold))
+            .font(.pg(size: 12, weight: .bold))
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 12).padding(.vertical, 6)
             .foregroundStyle(theme.onAccent)
@@ -268,7 +268,7 @@ struct PGBar: View {
 /// Two-line tappable row used on cards: title, optional detail, chevron.
 struct PGChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).opacity(0.5)
+        Image(systemName: "chevron.right").font(.pg(size: 13, weight: .bold)).opacity(0.5)
     }
 }
 
@@ -284,7 +284,7 @@ struct PGRow<Trailing: View>: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.system(size: 14)).lineLimit(1)
+            Text(title).font(.pg(size: 14)).lineLimit(1)
             Spacer(minLength: 8)
             trailing.lineLimit(1)
         }
@@ -306,7 +306,7 @@ struct PGSegment<Value: Hashable>: View {
         HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
                 Button { withAnimation(.snappy) { selection = option.value } } label: {
-                    Text(option.title).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(option.title).font(.pg(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .foregroundStyle(selection == option.value ? (onCard ? theme.onAccent : theme.onAccent) : .primary.opacity(0.6))
                         .background { if selection == option.value { Capsule().fill(theme.accentColor) } }
@@ -357,9 +357,9 @@ struct PGMeter: View {
     var body: some View {
         VStack(spacing: 5) {
             HStack {
-                Text(title).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Text(title).font(.pg(size: 12, weight: .bold)).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(value).font(.system(size: 12, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize().muted()
+                Text(value).font(.pg(size: 12, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize().muted()
             }
             PGBar(fraction: fraction, onCard: true).opacity(opacity)
         }

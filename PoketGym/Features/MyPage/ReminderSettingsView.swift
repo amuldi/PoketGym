@@ -26,14 +26,14 @@ struct ReminderSettingsView: View {
             Text("알림").font(PGFont.question).padding(.top, 4)
             VStack(spacing: 0) {
                 Toggle(isOn: Binding(get: { enabled }, set: { toggle($0) })) {
-                    Text("운동 알림").font(.system(size: 14))
+                    Text("운동 알림").font(.pg(size: 14))
                 }
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("reminder.toggle")
                 if enabled {
                     Divider().overlay(.primary.opacity(0.12))
                     DatePicker("시간", selection: time, displayedComponents: .hourAndMinute)
-                        .font(.system(size: 14)).frame(minHeight: 44)
+                        .font(.pg(size: 14)).frame(minHeight: 44)
                 }
             }
             .pgCard(padding: 12)
@@ -49,7 +49,7 @@ struct ReminderSettingsView: View {
                 Button("알림이 꺼져 있어요. 설정에서 켜기") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .font(.system(size: 13, weight: .bold)).foregroundStyle(.red)
+                .font(.pg(size: 13, weight: .bold)).foregroundStyle(.red)
             }
         }
         .navigationBarTitleDisplayMode(.inline)

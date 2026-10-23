@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 import CoreText
 
@@ -19,14 +20,24 @@ enum PGFont {
         }
     }
 
-    static let label = Font.system(size: 11, weight: .medium)
+    static var label: Font { Font.pg(size: 11, weight: .medium) }
     /// Section heading: the one label that names a section.
-    static let section = Font.system(size: 13, weight: .bold)
-    static let caption = Font.system(size: 13)
-    static let body = Font.system(size: 15)
-    static let bodyBold = Font.system(size: 15, weight: .bold)
-    static let title = Font.system(size: 17, weight: .bold)
-    static let question = Font.system(size: 20, weight: .bold)
+    static var section: Font { Font.pg(size: 13, weight: .bold) }
+    static var caption: Font { Font.pg(size: 13) }
+    static var body: Font { Font.pg(size: 15) }
+    static var bodyBold: Font { Font.pg(size: 15, weight: .bold) }
+    static var title: Font { Font.pg(size: 17, weight: .bold) }
+    static var question: Font { Font.pg(size: 20, weight: .bold) }
+}
+
+extension Font {
+    /// `Font.system(size:)` that follows the user's text size setting. Text is never smaller than 11 pt, and
+    /// grows at most 30%, so fixed-height rows and the tab bar keep their shape at the largest sizes.
+    static func pg(size: CGFloat, weight: Font.Weight? = nil, design: Font.Design? = nil) -> Font {
+        let base = max(size, 11)
+        let scaled = min(UIFontMetrics(forTextStyle: .body).scaledValue(for: base), base * 1.3)
+        return .system(size: scaled, weight: weight ?? .regular, design: design ?? .default)
+    }
 }
 
 /// Spacing and corner scale. Four spacing values only: screen side 20, between sections 32,

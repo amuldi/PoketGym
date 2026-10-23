@@ -94,7 +94,7 @@ private struct SurveyPage: View {
                     Capsule().fill(i < answered ? theme.bgBar : theme.text.opacity(0.2)).frame(height: 5)
                 }
                 Button("건너뛰기", action: onSkip)
-                    .font(.system(size: 13, weight: .bold)).opacity(0.7).padding(.leading, 12)
+                    .font(.pg(size: 13, weight: .bold)).opacity(0.7).padding(.leading, 12)
             }
             .padding(.top, 8)
             VStack(spacing: 14) {
@@ -116,7 +116,7 @@ private struct SurveyPage: View {
                     Button { onAnswer(index + 1) } label: {
                         HStack(spacing: 12) {
                             Circle().fill(.primary).opacity(0.35).frame(width: 12, height: 12)
-                            Text(option).font(.system(size: 16, weight: .bold))
+                            Text(option).font(.pg(size: 16, weight: .bold))
                             Spacer()
                         }
                         .padding(.horizontal, 16).frame(height: 54)
@@ -158,7 +158,7 @@ private struct SurveyPage: View {
             }
             .frame(height: 170)
             Text(awards.isEmpty ? "오늘 운동 끝" : "답하면 스티커 \(awards.count)장이 공개돼요")
-                .font(.system(size: 14, weight: .bold)).lineLimit(1)
+                .font(.pg(size: 14, weight: .bold)).lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -186,11 +186,11 @@ private struct StickerPackView: View {
                 Text("오늘의 스티커 팩").font(PGFont.label).muted()
                 pack
                 VStack(spacing: 6) {
-                    Text("\(awards.count)장 들어 있어요").font(.system(size: 18, weight: .bold))
-                    Text(bandsLine).font(.system(size: 12)).muted()
+                    Text("\(awards.count)장 들어 있어요").font(.pg(size: 18, weight: .bold))
+                    Text(bandsLine).font(.pg(size: 12)).muted()
                 }
                 Spacer()
-                Text(torn ? " " : "눌러서 뜯기").font(.system(size: 12)).muted().padding(.bottom, 30)
+                Text(torn ? " " : "눌러서 뜯기").font(.pg(size: 12)).muted().padding(.bottom, 30)
             }
             .padding(.top, 90)
         }
@@ -234,7 +234,7 @@ private struct StickerPackView: View {
                                 .overlay(Text("?").font(PGFont.display(40)).foregroundStyle(.white.opacity(0.85)))
                         }
                         Text("PokétGym").font(PGFont.script(22)).foregroundStyle(.black.opacity(0.7))
-                        Text(hasLifetime ? "LEGENDARY" : "STICKERS").font(.system(size: 10, weight: .black)).tracking(3)
+                        Text(hasLifetime ? "LEGENDARY" : "STICKERS").font(.pg(size: 10, weight: .black)).tracking(3)
                             .foregroundStyle(.black.opacity(0.55))
                     }
                     .padding(.top, 20)
@@ -294,7 +294,7 @@ private struct StickerRevealView: View {
             RadialGradient(colors: [theme.accentColor.opacity(0.22), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 10, endRadius: 360)
                 .ignoresSafeArea()
             VStack(spacing: 6) {
-                Text("\(position) / \(count)").font(.system(size: 11, weight: .medium, design: .monospaced)).muted()
+                Text("\(position) / \(count)").font(.pg(size: 11, weight: .medium, design: .monospaced)).muted()
                 Text(Int(shownKg).formatted()).font(PGFont.display(46)).monospacedDigit()
                     .contentTransition(.numericText(value: shownKg))
                 Text("오늘 든 총 무게").font(PGFont.label).muted()
@@ -310,9 +310,9 @@ private struct StickerRevealView: View {
                 .scaleEffect(popped ? 1 : 0.6).opacity(popped ? 1 : 0)
                 .padding(.top, 18)
                 Text("NEW").font(PGFont.script(30)).foregroundStyle(theme.bgBar).opacity(named && award.isNew ? 1 : 0)
-                Text(award.phrase).font(.system(size: 18, weight: .bold)).opacity(named ? 1 : 0).offset(y: named ? 0 : 8)
+                Text(award.phrase).font(.pg(size: 18, weight: .bold)).opacity(named ? 1 : 0).offset(y: named ? 0 : 8)
                 Spacer()
-                Text(finished ? (position == count ? "눌러서 결과 보기" : "눌러서 다음 스티커") : " ").font(.system(size: 12)).muted()
+                Text(finished ? (position == count ? "눌러서 결과 보기" : "눌러서 다음 스티커") : " ").font(.pg(size: 12)).muted()
                     .padding(.bottom, 30)
             }
             .padding(.top, 70)
@@ -380,7 +380,7 @@ struct WorkoutResultView: View {
                     .accessibilityIdentifier("result.share")
                 Spacer()
                 Button { store.dismissCompletion() } label: {
-                    Text("완료").font(.system(size: 16, weight: .bold)).foregroundStyle(theme.bgBar)
+                    Text("완료").font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.bgBar)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityIdentifier("result.done")
@@ -396,7 +396,7 @@ struct WorkoutResultView: View {
                     records
                     nextWorkout
                     analysis
-                    Text(EstimateDisclaimer.general).font(.system(size: 11)).muted()
+                    Text(EstimateDisclaimer.general).font(.pg(size: 11)).muted()
                 }
                 .padding(.horizontal, PGMetric.screenPadding)
                 .padding(.top, 8).padding(.bottom, 30)
@@ -437,15 +437,15 @@ struct WorkoutResultView: View {
             }
             .frame(height: 190)
             if award.isNew {
-                Text("새 스티커").font(.system(size: 11, weight: .black)).padding(.horizontal, 10).padding(.vertical, 4)
+                Text("새 스티커").font(.pg(size: 11, weight: .black)).padding(.horizontal, 10).padding(.vertical, 4)
                     .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
             }
-            Text("\(award.phrase)만큼 들었어요").font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
+            Text("\(award.phrase)만큼 들었어요").font(.pg(size: 22, weight: .bold)).multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("awardPhrase")
             MetaLine([completion.session.date.formatted(.ko.month().day().weekday(.wide))] + [completion.routineName].compactMap { $0 })
             Text(lifted ? "위로 쓸어 올리면 오늘 달력에 붙어요" : "스티커를 길게 누르면 달력에 붙일 수 있어요")
-                .font(.system(size: 11)).muted()
+                .font(.pg(size: 11)).muted()
         }
         .frame(maxWidth: .infinity)
     }
@@ -494,7 +494,7 @@ struct WorkoutResultView: View {
 
     private func tile(_ title: String, value: String, unit: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 12, weight: .bold)).muted()
+            Text(title).font(.pg(size: 12, weight: .bold)).muted()
             PGNumber(value: value, unit: unit, size: 24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -508,7 +508,7 @@ struct WorkoutResultView: View {
                 Spacer()
                 if let pr = completion.newRecords.first(where: { $0.kind == .e1RM }) {
                     Text("\(store.exercise(id: pr.exerciseID)?.displayName ?? pr.exerciseID) PR \(pr.current.kgText)")
-                        .font(.system(size: 11, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 3)
+                        .font(.pg(size: 11, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.primary.opacity(0.12), in: Capsule())
                         .lineLimit(1)
                 }
@@ -524,9 +524,9 @@ struct WorkoutResultView: View {
         if let next = store.stickerBook.nextTier(.weekly, after: completion.weekTotalKg) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("다음 주간 스티커까지").font(PGFont.section)
+                    Text("이번 주 새 스티커까지").font(PGFont.section)
                     Spacer()
-                    Text((next - completion.weekTotalKg).kgText).font(.system(size: 13, weight: .black)).monospacedDigit()
+                    Text((next - completion.weekTotalKg).kgText).font(.pg(size: 13, weight: .black)).monospacedDigit()
                 }
                 WaveTube(fraction: completion.weekTotalKg / next, onCard: true)
             }
@@ -547,8 +547,8 @@ struct WorkoutResultView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 StickerImage(sticker: award.sticker).frame(width: 76, height: 60)
                                     .frame(maxWidth: .infinity)
-                                Text(award.phrase).font(.system(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
-                                Text(award.band.displayName).font(.system(size: 10, weight: .bold))
+                                Text(award.phrase).font(.pg(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
+                                Text(award.band.displayName).font(.pg(size: 10, weight: .bold))
                                     .padding(.horizontal, 7).padding(.vertical, 2)
                                     .background(.primary.opacity(0.12), in: Capsule())
                             }
@@ -571,9 +571,9 @@ struct WorkoutResultView: View {
                 ForEach(completion.newRecords) { r in
                     HStack {
                         Text("\(store.exercise(id: r.exerciseID)?.displayName ?? r.exerciseID)  \(r.kind.displayName)")
-                            .font(.system(size: 14)).lineLimit(1)
+                            .font(.pg(size: 14)).lineLimit(1)
                         Spacer()
-                        Text(r.current.kgText).font(.system(size: 14, weight: .bold)).monospacedDigit()
+                        Text(r.current.kgText).font(.pg(size: 14, weight: .bold)).monospacedDigit()
                     }
                 }
             }
@@ -592,13 +592,13 @@ struct WorkoutResultView: View {
                 ForEach(Array(advice.enumerated()), id: \.element.id) { index, a in
                     if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: a.kind == .hold ? "equal" : "arrow.up.right").font(.system(size: 11, weight: .black))
+                        Image(systemName: a.kind == .hold ? "equal" : "arrow.up.right").font(.pg(size: 11, weight: .black))
                             .frame(width: 22, height: 22)
                             .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.exercise(id: a.exerciseID)?.displayName ?? a.exerciseID).font(.system(size: 13)).lineLimit(1).muted()
-                            Text(a.headline).font(.system(size: 15, weight: .bold))
-                            Text(a.reason).font(.system(size: 11)).muted()
+                            Text(store.exercise(id: a.exerciseID)?.displayName ?? a.exerciseID).font(.pg(size: 13)).lineLimit(1).muted()
+                            Text(a.headline).font(.pg(size: 15, weight: .bold))
+                            Text(a.reason).font(.pg(size: 11)).muted()
                         }
                         Spacer(minLength: 0)
                     }
@@ -621,12 +621,12 @@ struct WorkoutResultView: View {
                         Text("준비도").font(PGFont.label).muted()
                     }
                 } else {
-                    Text("설문을 건너뛰어 컨디션 분석은 없어요").font(.system(size: 13)).muted()
+                    Text("설문을 건너뛰어 컨디션 분석은 없어요").font(.pg(size: 13)).muted()
                 }
                 if let s = report.performance.strengthChange { change("평소 대비 근력", s) }
                 if let v = report.performance.volumeChange { change("평소 대비 볼륨", v) }
                 ForEach(report.insights) { insight in
-                    Text(insight.text).font(.system(size: 14, weight: insight.tone == .caution ? .bold : .regular))
+                    Text(insight.text).font(.pg(size: 14, weight: insight.tone == .caution ? .bold : .regular))
                 }
             }
             .pgCard()
@@ -635,9 +635,9 @@ struct WorkoutResultView: View {
 
     private func change(_ title: String, _ value: Double) -> some View {
         HStack {
-            Text(title).font(.system(size: 14))
+            Text(title).font(.pg(size: 14))
             Spacer()
-            Text(Self.signedPercent(value)).font(.system(size: 14, weight: .bold)).monospacedDigit()
+            Text(Self.signedPercent(value)).font(.pg(size: 14, weight: .bold)).monospacedDigit()
         }
     }
 

@@ -97,7 +97,7 @@ struct ConditionAnalyzer: Sendable {
     static let goodReadiness: Double = 60
     static let lowReadiness: Double = 40
     static let minSamplesForTrends = 3
-    static let minSamplesForCorrelation = 5
+    static let minSamplesForCorrelation = 8
     /// Changes beyond ±50% are more likely typos than a condition effect.
     static let implausibleChange = 0.5
 

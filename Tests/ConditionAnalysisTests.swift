@@ -75,7 +75,7 @@ final class ConditionAnalysisTests: XCTestCase {
         // Baseline 100 kg, then alternate good days (110) and bad days (90).
         var sessions = [session(0, bench: 100), session(1, bench: 100), session(2, bench: 100)]
         var reviews: [SessionReview] = []
-        for i in 0..<6 {
+        for i in 0..<8 {
             let good = i.isMultiple(of: 2)
             let s = session(3 + i * 7, bench: good ? 110 : 90)
             sessions.append(s)
@@ -83,7 +83,7 @@ final class ConditionAnalysisTests: XCTestCase {
                                          survey: good ? survey(condition: 5, fatigue: 1, sleep: 5) : survey(condition: 1, fatigue: 5, sleep: 1)))
         }
         let trends = ConditionAnalyzer().trends(sessions: sessions, reviews: reviews)
-        XCTAssertEqual(trends.sampleCount, 6)
+        XCTAssertEqual(trends.sampleCount, 8)
         let good = try? XCTUnwrap(trends.bucket(.condition, .high)?.meanStrengthChange)
         let bad = try? XCTUnwrap(trends.bucket(.condition, .low)?.meanStrengthChange)
         XCTAssertGreaterThan(good ?? 0, 0)

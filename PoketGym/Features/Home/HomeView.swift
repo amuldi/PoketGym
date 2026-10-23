@@ -32,7 +32,7 @@ struct HomeView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("오늘").font(PGFont.section).muted()
-                    Text("운동 완료").font(.system(size: 22, weight: .bold))
+                    Text("운동 완료").font(.pg(size: 22, weight: .bold))
                     PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 26)
                     MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
                 }
@@ -46,7 +46,7 @@ struct HomeView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("오늘").font(PGFont.section).muted()
-                        Text(routine.name).font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(routine.name).font(.pg(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
                     }
                     Spacer()
@@ -62,8 +62,8 @@ struct HomeView: View {
                 Image("Brand/pose_side").resizable().scaledToFit().frame(height: 84)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("오늘").font(PGFont.section).muted()
-                    Text("쉬는 날").font(.system(size: 22, weight: .bold))
-                    Button("빈 운동 시작", action: onStart).font(.system(size: 13, weight: .bold)).underline()
+                    Text("쉬는 날").font(.pg(size: 22, weight: .bold))
+                    Button("빈 운동 시작", action: onStart).font(.pg(size: 13, weight: .bold)).underline()
                 }
                 Spacer()
             }
@@ -97,9 +97,9 @@ struct HomeView: View {
                     PGNumber(value: week.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 30)
                     if let next {
                         WaveTube(fraction: week / next, onCard: true)
-                        Text("다음 주간 스티커까지 \((next - week).kgText)").font(.system(size: 12, weight: .bold)).muted()
+                        Text("이번 주 \((next - week).kgText) 더 들면 새 스티커").font(.pg(size: 12, weight: .bold)).muted()
                     } else {
-                        Text("이번 주 스티커를 모두 받았어요").font(.system(size: 12, weight: .bold)).muted()
+                        Text("이번 주 스티커를 모두 받았어요").font(.pg(size: 12, weight: .bold)).muted()
                     }
                 }
             }
@@ -124,7 +124,7 @@ extension HomeView {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title.name).font(PGFont.title)
                     WaveTube(fraction: p.fraction, onCard: true)
-                    Text(title.requirement).font(.system(size: 12)).muted()
+                    Text(title.requirement).font(.pg(size: 12)).muted()
                 }
             }
             .pgCard()
@@ -232,7 +232,7 @@ private struct DaySessionCard: View {
                 FlowLayout(spacing: 6) {
                     ForEach(records) { r in
                         Text("PR \(store.exercise(id: r.exerciseID)?.displayName ?? r.exerciseID) \(r.current.kgText)")
-                            .font(.system(size: 11, weight: .bold)).lineLimit(1)
+                            .font(.pg(size: 11, weight: .bold)).lineLimit(1)
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
                     }
@@ -240,16 +240,16 @@ private struct DaySessionCard: View {
             }
             ForEach(WorkoutStore.groupedByExercise(session.sets), id: \.exerciseID) { group in
                 HStack(alignment: .top) {
-                    Text(store.exercise(id: group.exerciseID)?.displayName ?? group.exerciseID).font(.system(size: 14, weight: .bold))
+                    Text(store.exercise(id: group.exerciseID)?.displayName ?? group.exerciseID).font(.pg(size: 14, weight: .bold))
                     Spacer()
-                    Text(DayDetailSheet.summary(group.sets)).font(.system(size: 13)).monospacedDigit().muted()
+                    Text(DayDetailSheet.summary(group.sets)).font(.pg(size: 13)).monospacedDigit().muted()
                 }
             }
             memoField
             HStack {
-                Button(action: onShare) { Label("공유 카드", systemImage: "square.and.arrow.up").font(.system(size: 13, weight: .bold)) }
+                Button(action: onShare) { Label("공유 카드", systemImage: "square.and.arrow.up").font(.pg(size: 13, weight: .bold)) }
                 Spacer()
-                Button(role: .destructive, action: onDelete) { Text("기록 삭제").font(.system(size: 13, weight: .bold)) }
+                Button(role: .destructive, action: onDelete) { Text("기록 삭제").font(.pg(size: 13, weight: .bold)) }
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("day.delete")
             }
@@ -276,9 +276,9 @@ private struct DaySessionCard: View {
 
     private var memoField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "pencil").font(.system(size: 12, weight: .bold)).opacity(0.5)
+            Image(systemName: "pencil").font(.pg(size: 12, weight: .bold)).opacity(0.5)
             TextField("한 줄 메모", text: $memo)
-                .font(.system(size: 14))
+                .font(.pg(size: 14))
                 .focused($editing)
                 .submitLabel(.done)
                 .onSubmit { editing = false }

@@ -46,12 +46,12 @@ struct StrengthLevelView: View {
                         Image(level.plateImageName).resizable().scaledToFit().frame(width: 34, height: 34)
                             .saturation(reached ? 1 : 0).opacity(reached ? 1 : 0.22)
                             .scaleEffect(level == overall ? 1.18 : 1)
-                        Text(level.displayName).font(.system(size: 10, weight: .bold)).opacity(level == overall ? 1 : 0.5)
+                        Text(level.displayName).font(.pg(size: 10, weight: .bold)).opacity(level == overall ? 1 : 0.5)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
-            Text("\(parts.count) / \(StrengthPart.allCases.count)부위 측정").font(.system(size: 12)).muted()
+            Text("\(parts.count) / \(StrengthPart.allCases.count)부위 측정").font(.pg(size: 12)).muted()
         }
         .frame(maxWidth: .infinity)
         .pgCard()
@@ -68,7 +68,7 @@ struct StrengthLevelView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(part.displayName).font(PGFont.title)
-                    Text(best?.level.displayName ?? "기록 없음").font(.system(size: 12, weight: .bold)).muted()
+                    Text(best?.level.displayName ?? "기록 없음").font(.pg(size: 12, weight: .bold)).muted()
                 }
                 Spacer()
                 levelDots(best?.level)
@@ -89,16 +89,16 @@ struct StrengthLevelView: View {
     private func liftRow(_ id: String, _ a: StrengthAssessment?) -> some View {
         VStack(spacing: 5) {
             HStack {
-                Text(StrengthStandards.displayName(exerciseID: id)).font(.system(size: 13, weight: .bold))
+                Text(StrengthStandards.displayName(exerciseID: id)).font(.pg(size: 13, weight: .bold))
                 Spacer()
                 if let a {
-                    Text("\(a.e1RM.formatted(.number.precision(.fractionLength(0))))kg").font(.system(size: 12, weight: .bold)).monospacedDigit()
+                    Text("\(a.e1RM.formatted(.number.precision(.fractionLength(0))))kg").font(.pg(size: 12, weight: .bold)).monospacedDigit()
                     if let next = a.next {
                         Text("\(next.level.displayName) +\(max(next.e1RM - a.e1RM, 0).formatted(.number.precision(.fractionLength(0))))kg")
-                            .font(.system(size: 11)).monospacedDigit().muted()
+                            .font(.pg(size: 11)).monospacedDigit().muted()
                     }
                 } else {
-                    Text("기록 없음").font(.system(size: 12)).muted()
+                    Text("기록 없음").font(.pg(size: 12)).muted()
                 }
             }
             if let a { PGBar(fraction: a.progressToNext, onCard: true) }

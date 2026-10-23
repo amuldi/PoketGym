@@ -32,14 +32,14 @@ struct ReadinessCard: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
                         Text(score.value.map { "\(Int($0.rounded()))" } ?? "-").font(PGFont.display(34)).monospacedDigit()
-                        Text("준비도").font(.system(size: 10)).muted()
+                        Text("준비도").font(.pg(size: 10)).muted()
                     }
                 }
                 .frame(width: 94, height: 94)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(score.value == nil ? "데이터를 모으는 중" : score.label).font(PGFont.title)
                     Text(score.parts.isEmpty ? "설문에 답하거나 건강 앱을 연결하세요" : "\(score.parts.count)가지 신호를 합쳤어요")
-                        .font(.system(size: 12)).muted()
+                        .font(.pg(size: 12)).muted()
                 }
                 Spacer(minLength: 0)
             }
@@ -60,7 +60,8 @@ struct TodayAdviceCard: View {
 
     var body: some View {
         let recoveries = RecoveryEstimator().estimate(sessions: store.sessions, now: .now)
-        let tired = Set(recoveries.filter { $0.status == .fatigued }.map(\.muscle))
+        // Recovering muscles count too; otherwise this card says "all recovered" next to a list of recovering muscles.
+        let tired = Set(recoveries.filter { $0.status == .fatigued || $0.status == .recovering }.map(\.muscle))
         let ranked = store.routines.map { routine -> (Routine, Int) in
             (routine, store.muscleLevels(for: routine).keys.filter { tired.contains($0) }.count)
         }.sorted { $0.1 < $1.1 }
@@ -71,7 +72,7 @@ struct TodayAdviceCard: View {
                     Text("오늘 추천").font(PGFont.label).muted()
                     Text(routine.name).font(PGFont.title)
                     Text(tired.isEmpty ? "모든 부위가 회복됐어요" : overlap == 0 ? "회복 중인 부위와 겹치지 않아요" : "회복 중인 부위가 \(overlap)곳 겹쳐요")
-                        .font(.system(size: 12)).muted()
+                        .font(.pg(size: 12)).muted()
                 }
                 Spacer(minLength: 0)
             }
@@ -107,7 +108,7 @@ struct WeeklyTrendCard: View {
                 Spacer()
                 if weeks.count >= 3, weeks[weeks.count - 3].tons > 0 {
                     let full = weeks[weeks.count - 2].tons, before = weeks[weeks.count - 3].tons
-                    Text("지난주 \(InsightsView.signedPercent(full / before - 1))").font(.system(size: 11, weight: .bold))
+                    Text("지난주 \(InsightsView.signedPercent(full / before - 1))").font(.pg(size: 11, weight: .bold))
                 }
             }
             Chart(weeks) { week in
@@ -230,7 +231,19 @@ struct HealthPage: View {
             return volume > 0 ? (sleep, volume) : nil
         }
         let good = pairs.filter { $0.sleep >= 7 }.map(\.volume), short = pairs.filter { $0.sleep < 7 }.map(\.volume)
-        if !good.isEmpty, !short.isEmpty {
+        // A handful of workouts says nothing about sleep; wait for enough nights on each side.
+        let minPairs = 10, minPerSide = 3
+        if pairs.count < minPairs || good.count < minPerSide || short.count < minPerSide {
+            if !pairs.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("수면과 운동").font(PGFont.section)
+                    Text("데이터를 모으는 중").font(PGFont.bodyBold)
+                    Text("운동 \(pairs.count)회 · \(minPairs)회가 되면 수면과 운동량의 관계를 보여 드려요")
+                        .font(.pg(size: 12)).muted()
+                }
+                .pgCard()
+            }
+        } else {
             let a = good.reduce(0, +) / Double(good.count), b = short.reduce(0, +) / Double(short.count)
             VStack(alignment: .leading, spacing: 8) {
                 Text("수면과 운동").font(PGFont.section)
@@ -238,7 +251,7 @@ struct HealthPage: View {
                             : "수면이 짧은 날에도 볼륨은 비슷했어요")
                     .font(PGFont.bodyBold)
                 Text("최근 \(calendar.dateComponents([.day], from: health.days.first?.date ?? .now, to: .now).day ?? 14)일 기준  \(pairs.count)회 운동")
-                    .font(.system(size: 12)).muted()
+                    .font(.pg(size: 12)).muted()
             }
             .pgCard()
         }
@@ -258,11 +271,11 @@ struct BodyTrendCard: View {
                 HStack {
                     Text("체성분").font(PGFont.section)
                     Spacer()
-                    Text(latest.date.formatted(.ko.month().day())).font(.system(size: 11)).muted()
+                    Text(latest.date.formatted(.ko.month().day())).font(.pg(size: 11)).muted()
                 }
                 HStack(spacing: 18) {
                     PGNumber(value: latest.weightKg.formatted(.number.precision(.fractionLength(1))), unit: "kg", size: 24)
-                    PGNumber(value: latest.bodyFatPercent.formatted(.number.precision(.fractionLength(1))), unit: "퍼센트 체지방", size: 24)
+                    PGNumber(value: latest.bodyFatPercent.formatted(.number.precision(.fractionLength(1))), unit: "% 체지방", size: 24)
                 }
                 if entries.count >= 2 {
                     Chart(entries) { entry in
@@ -291,7 +304,7 @@ struct RecoveryMapCard: View {
                 Text(summary.headline).font(PGFont.question)
                     .accessibilityIdentifier("recovery.headline")
                 if let overall = summary.overall {
-                    Text("전체 회복 \(Self.percent(overall))").font(.system(size: 13, weight: .bold)).monospacedDigit().muted()
+                    Text("전체 회복 \(Self.percent(overall))").font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
                 }
             }
             if !summary.trained.isEmpty {
@@ -303,7 +316,7 @@ struct RecoveryMapCard: View {
                     ForEach([RecoveryStatus.fatigued, .recovering, .recovered], id: \.self) { status in
                         HStack(spacing: 5) {
                             Circle().fill(Color(hex: status.hex)).frame(width: 9, height: 9)
-                            Text(status.displayName).font(.system(size: 11, weight: .bold))
+                            Text(status.displayName).font(.pg(size: 11, weight: .bold))
                         }
                     }
                 }
@@ -311,10 +324,10 @@ struct RecoveryMapCard: View {
                 VStack(spacing: 9) {
                     ForEach(summary.trained) { r in
                         HStack(spacing: 10) {
-                            Text(r.muscle.displayName).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                            Text(r.muscle.displayName).font(.pg(size: 12, weight: .bold)).lineLimit(1)
                                 .frame(width: 58, alignment: .leading)
                             PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
-                            Text(Self.percent(r.readiness)).font(.system(size: 12, weight: .bold)).monospacedDigit()
+                            Text(Self.percent(r.readiness)).font(.pg(size: 12, weight: .bold)).monospacedDigit()
                                 .frame(width: 38, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)

@@ -95,7 +95,7 @@ struct MyPageView: View {
 
     private func stat(_ title: String, _ value: String, _ unit: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 12, weight: .bold)).muted()
+            Text(title).font(.pg(size: 12, weight: .bold)).muted()
             PGNumber(value: value, unit: unit, size: 24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,7 +116,7 @@ struct MyPageView: View {
                         VStack(alignment: .leading, spacing: 9) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 PGNumber(value: "\(a.score)", unit: "점", size: 40)
-                                Text(a.grade.displayName).font(.system(size: 13, weight: .black)).lineLimit(1).fixedSize()
+                                Text(a.grade.displayName).font(.pg(size: 13, weight: .black)).lineLimit(1).fixedSize()
                                     .padding(.horizontal, 12).padding(.vertical, 5)
                                     .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
                             }
@@ -136,7 +136,7 @@ struct MyPageView: View {
                         Image("Brand/silhouette").resizable().scaledToFit().frame(width: 78, height: 112).opacity(0.25)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("측정하면 메달이 생겨요").font(PGFont.bodyBold)
-                            Text("키, 체중, 체지방률로 점수를 매겨요").font(.system(size: 12)).muted()
+                            Text("키, 체중, 체지방률로 점수를 매겨요").font(.pg(size: 12)).muted()
                         }
                         Spacer(minLength: 0)
                     }
@@ -163,7 +163,7 @@ struct MyPageView: View {
                             Image(overall.plateImageName).resizable().scaledToFit().frame(width: 74, height: 74)
                                 .shadow(color: .black.opacity(0.3), radius: 5, y: 3)
                             Text(overall.displayName).font(PGFont.display(18))
-                            Text("종합").font(.system(size: 10)).muted()
+                            Text("종합").font(.pg(size: 10)).muted()
                         }
                         VStack(spacing: 9) {
                             ForEach(StrengthPart.allCases) { part in
@@ -184,13 +184,13 @@ struct MyPageView: View {
 
     private func partRow(_ part: StrengthPart, level: StrengthLevel?) -> some View {
         HStack(spacing: 8) {
-            Text(part.displayName).font(.system(size: 12, weight: .bold)).frame(width: 34, alignment: .leading)
+            Text(part.displayName).font(.pg(size: 12, weight: .bold)).frame(width: 34, alignment: .leading)
             HStack(spacing: 3) {
                 ForEach(StrengthLevel.allCases, id: \.self) { l in
                     Capsule().fill((level.map { l <= $0 } ?? false) ? theme.cardBar : Color.primary.opacity(0.16)).frame(height: 7)
                 }
             }
-            Text(level?.displayName ?? "-").font(.system(size: 11)).muted().frame(width: 30, alignment: .trailing)
+            Text(level?.displayName ?? "-").font(.pg(size: 11)).muted().frame(width: 30, alignment: .trailing)
         }
     }
 
@@ -224,14 +224,14 @@ struct MyPageView: View {
             .accessibilityIdentifier("mypage.stickers")
             NavigationLink(value: MyRoute.titles) {
                 HStack(spacing: 8) {
-                    Text("칭호").font(.system(size: 12, weight: .bold)).muted()
+                    Text("칭호").font(.pg(size: 12, weight: .bold)).muted()
                     if earned.isEmpty {
-                        Text("스티커를 모으면 받아요").font(.system(size: 12)).muted()
+                        Text("스티커를 모으면 받아요").font(.pg(size: 12)).muted()
                     } else {
                         ChipFlow(items: earned.suffix(3).reversed().map(\.name), highlight: earned.last?.name)
                     }
                     Spacer(minLength: 0)
-                    Text("\(earned.count) / \(StickerTitles.all().count)").font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
+                    Text("\(earned.count) / \(StickerTitles.all().count)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                     PGChevron()
                 }
                 .contentShape(Rectangle())
@@ -252,7 +252,7 @@ struct ChipFlow: View {
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(items, id: \.self) { item in
-                Text(item).font(.system(size: 11.5, weight: .bold)).lineLimit(1)
+                Text(item).font(.pg(size: 11.5, weight: .bold)).lineLimit(1)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .foregroundStyle(item == highlight ? theme.onAccent : theme.cardText)
                     .background(item == highlight ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(.primary.opacity(0.12)), in: Capsule())

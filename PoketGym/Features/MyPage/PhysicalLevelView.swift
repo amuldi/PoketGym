@@ -24,7 +24,7 @@ struct PhysicalLevelView: View {
             medalsCard
             if !store.bodyCompositions.isEmpty { historyCard }
             Text("체지방률 점수(ACE 분류 기준)와 근육 점수(FFMI)의 평균입니다. \(AppInfo.displayName) 자체 점수이며 의학적 평가가 아닙니다.")
-                .font(.system(size: 11)).muted().padding(.top, 4)
+                .font(.pg(size: 11)).muted().padding(.top, 4)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
@@ -53,7 +53,7 @@ struct PhysicalLevelView: View {
                     Image(a.grade.imageName).resizable().scaledToFit().frame(width: 76)
                     VStack(alignment: .leading, spacing: 6) {
                         PGNumber(value: "\(a.score)", unit: "점", size: 44)
-                        Text(a.grade.displayName).font(.system(size: 12, weight: .black))
+                        Text(a.grade.displayName).font(.pg(size: 12, weight: .black))
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
                     }
@@ -72,7 +72,7 @@ struct PhysicalLevelView: View {
                 Image("Brand/silhouette").renderingMode(.template).resizable().scaledToFit().frame(width: 52, height: 70).foregroundStyle(.primary.opacity(0.18))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("체성분 측정 기록이 없어요").font(PGFont.bodyBold)
-                    Text("입력하면 점수와 메달이 생겨요").font(.system(size: 12)).muted()
+                    Text("입력하면 점수와 메달이 생겨요").font(.pg(size: 12)).muted()
                 }
                 Spacer()
             }
@@ -84,7 +84,7 @@ struct PhysicalLevelView: View {
         VStack(spacing: 4) {
             Text(title).font(PGFont.label).muted()
             PGNumber(value: "\(score)", unit: nil, size: 26)
-            Text(detail).font(.system(size: 11)).muted()
+            Text(detail).font(.pg(size: 11)).muted()
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -105,10 +105,10 @@ struct PhysicalLevelView: View {
             Button { editing = DraftItem(draft: prefilled(BodyCompositionDraft(source: .manual))) } label: { InputRow(title: "직접 입력", icon: "square.and.pencil") }
                 .accessibilityIdentifier("physical.manual")
             if isReading {
-                HStack { ProgressView(); Text("결과지를 읽는 중").font(.system(size: 13)) }.padding(.top, 10)
+                HStack { ProgressView(); Text("결과지를 읽는 중").font(.pg(size: 13)) }.padding(.top, 10)
             }
             if let message {
-                Text(message).font(.system(size: 12)).muted().frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+                Text(message).font(.pg(size: 12)).muted().frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
             }
         }
         .buttonStyle(.plain)
@@ -123,8 +123,8 @@ struct PhysicalLevelView: View {
                 ForEach(PhysicalGrade.allCases, id: \.self) { g in
                     VStack(spacing: 4) {
                         PhysicalMedalView(grade: g, earned: earned.contains(g)).frame(height: 84)
-                        Text(g.displayName).font(.system(size: 11, weight: .bold))
-                        Text("\(g.minScore)점").font(.system(size: 10)).muted()
+                        Text(g.displayName).font(.pg(size: 11, weight: .bold))
+                        Text("\(g.minScore)점").font(.pg(size: 10)).muted()
                     }
                 }
             }
@@ -138,13 +138,13 @@ struct PhysicalLevelView: View {
             ForEach(store.bodyCompositions) { c in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(c.date.formatted(.ko.year().month().day())).font(.system(size: 14, weight: .bold))
+                        Text(c.date.formatted(.ko.year().month().day())).font(.pg(size: 14, weight: .bold))
                         MetaLine(["\(c.weightKg.formatted())kg", "\(c.bodyFatPercent.formatted())%", c.source.displayName])
                     }
                     Spacer()
-                    Text("\(PhysicalScorer.assess(c)?.score ?? 0)점").font(.system(size: 14, weight: .bold)).monospacedDigit()
+                    Text("\(PhysicalScorer.assess(c)?.score ?? 0)점").font(.pg(size: 14, weight: .bold)).monospacedDigit()
                     Button { store.deleteBodyComposition(id: c.id) } label: {
-                        Image(systemName: "trash").font(.system(size: 13)).opacity(0.5).frame(width: 36, height: 36)
+                        Image(systemName: "trash").font(.pg(size: 13)).opacity(0.5).frame(width: 36, height: 36)
                     }
                     .accessibilityLabel("기록 삭제")
                 }
@@ -207,8 +207,8 @@ private struct InputRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17)).frame(width: 24)
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Image(systemName: icon).font(.pg(size: 17)).frame(width: 24)
+            Text(title).font(.pg(size: 15, weight: .semibold))
             Spacer()
             PGChevron()
         }

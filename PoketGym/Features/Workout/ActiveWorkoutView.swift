@@ -118,12 +118,12 @@ struct ActiveWorkoutView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.system(size: 18, weight: .bold)) }
+            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.pg(size: 18, weight: .bold)) }
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("접기")
                 .accessibilityIdentifier("workout.collapse")
             VStack(alignment: .leading, spacing: 1) {
-                Text(store.activeWorkout?.pausedAt == nil ? "운동 중" : "일시정지됨").font(.system(size: 11, weight: .bold)).muted()
+                Text(store.activeWorkout?.pausedAt == nil ? "운동 중" : "일시정지됨").font(.pg(size: 11, weight: .bold)).muted()
                 Text(store.activeWorkout?.routineName ?? "자유 운동").font(PGFont.title).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -185,7 +185,7 @@ struct ActiveWorkoutView: View {
 
     private func stat(_ title: String, @ViewBuilder value: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 11, weight: .bold)).muted()
+            Text(title).font(.pg(size: 11, weight: .bold)).muted()
             value()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +195,7 @@ struct ActiveWorkoutView: View {
         VStack(spacing: 10) {
             PGIconView(icon: .dumbbell, size: 52).opacity(0.5)
             Text("종목을 추가하면 시작해요").font(PGFont.bodyBold)
-            Text("첫 세트를 완료하면 시간이 흐르기 시작해요").font(.system(size: 12)).muted()
+            Text("첫 세트를 완료하면 시간이 흐르기 시작해요").font(.pg(size: 12)).muted()
             Button { showingPicker = true } label: { PGIconLabel(title: "종목 추가", icon: .plus) }
                 .buttonStyle(PGButtonStyle(height: 50))
                 .accessibilityIdentifier("workout.addExercise")
@@ -237,7 +237,7 @@ struct ActiveWorkoutView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(PGFont.bodyBold).lineLimit(1)
                     Text(finished ? "완료" : pending.first.map { "다음  \(draftText($0))" } ?? "세트 없음")
-                        .font(.system(size: 12)).lineLimit(1).muted()
+                        .font(.pg(size: 12)).lineLimit(1).muted()
                 }
                 Spacer(minLength: 8)
                 ProgressMark(done: done, total: total)
@@ -261,7 +261,7 @@ struct ActiveWorkoutView: View {
             HStack(spacing: 12) {
                 figure(exercise, height: 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(exercise?.displayName ?? id).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(exercise?.displayName ?? id).font(.pg(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     CheerLine(text: cheer(done: done, pending: pending, previous: previous, hasRecord: prIndex != nil))
                 }
                 Spacer(minLength: 4)
@@ -282,7 +282,7 @@ struct ActiveWorkoutView: View {
                     .accessibilityIdentifier("workout.restLength")
                     Button(role: .destructive) { removing = id } label: { Label("종목 빼기", systemImage: "trash") }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold))
+                    Image(systemName: "ellipsis").font(.pg(size: 17, weight: .bold))
                         .frame(width: 40, height: 40).contentShape(Rectangle())
                 }
                 .accessibilityLabel("종목 메뉴")
@@ -292,13 +292,13 @@ struct ActiveWorkoutView: View {
                 adviceRow(advice, exerciseID: id, pending: pending)
             }
             HStack(spacing: Row.gap) {
-                Text("세트").frame(width: Row.number, alignment: .leading)
+                Text("세트").lineLimit(1).minimumScaleFactor(0.6).frame(width: Row.number, alignment: .leading)
                 Text("지난번").frame(maxWidth: .infinity, alignment: .leading)
                 Text("kg").frame(width: Row.weight)
                 Text("회").frame(width: Row.reps)
                 Color.clear.frame(width: Row.check, height: 1)
             }
-            .font(.system(size: 11, weight: .bold)).lineLimit(1).muted()
+            .font(.pg(size: 11, weight: .bold)).lineLimit(1).muted()
             .padding(.top, 4)
             ForEach(Array(done.enumerated()), id: \.element.id) { index, set in
                 doneRow(number: index, previous: previous, set: set, isRecord: index == prIndex)
@@ -309,7 +309,7 @@ struct ActiveWorkoutView: View {
                     .accessibilityIdentifier("workout.row.\(id).\(offset)")
             }
             Button { addRow(id) } label: {
-                PGIconLabel(title: "세트 추가", icon: .plus, size: 14).font(.system(size: 14, weight: .bold))
+                PGIconLabel(title: "세트 추가", icon: .plus, size: 14).font(.pg(size: 14, weight: .bold))
                     .foregroundStyle(progress)
                     .frame(maxWidth: .infinity).frame(height: 44)
                     .contentShape(Rectangle())
@@ -338,7 +338,10 @@ struct ActiveWorkoutView: View {
     }
 
     private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
-        if hasRecord { return "새 기록, 이 기세 그대로" }
+        if hasRecord {
+            guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "새 기록이에요" }
+            return "새 기록 · 지난번 최고 \(best.weight.kgText)"
+        }
         if pending.isEmpty { return done.isEmpty ? "세트를 추가해 주세요" : "모든 세트 완료" }
         if done.isEmpty {
             guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "첫 기록을 남겨 볼까요" }
@@ -399,7 +402,7 @@ struct ActiveWorkoutView: View {
     private func previousLabel(_ previous: [WorkoutSet], _ index: Int, isRecord: Bool) -> some View {
         HStack(spacing: 4) {
             if isRecord { PRBadge() }
-            Text(prevText(previous, index)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.55)
+            Text(prevText(previous, index)).font(.pg(size: 12)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.55)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -492,9 +495,9 @@ struct ActiveWorkoutView: View {
                 SilhouetteFill(progress: volume / next).frame(width: 24, height: 36)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(first ? "첫 스티커까지" : "더 무거운 스티커까지").font(.system(size: 12, weight: .bold)).muted()
+                        Text(first ? "첫 스티커까지" : "더 무거운 스티커까지").font(.pg(size: 12, weight: .bold)).muted()
                         Spacer()
-                        Text((next - volume).kgText).font(.system(size: 13, weight: .black)).monospacedDigit()
+                        Text((next - volume).kgText).font(.pg(size: 13, weight: .black)).monospacedDigit()
                             .contentTransition(.numericText(value: volume))
                     }
                     WaveTube(fraction: volume / next)
@@ -518,19 +521,19 @@ struct ActiveWorkoutView: View {
     private func adviceRow(_ advice: ProgressionSuggestion, exerciseID id: String, pending: [SetDraft]) -> some View {
         let applied = advice.kind != .increase || pending.allSatisfy { $0.weight == advice.weight }
         return HStack(spacing: 10) {
-            Image(systemName: advice.kind == .increase ? "arrow.up.right" : "equal").font(.system(size: 12, weight: .black))
+            Image(systemName: advice.kind == .increase ? "arrow.up.right" : "equal").font(.pg(size: 12, weight: .black))
                 .frame(width: 26, height: 26)
                 .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(advice.headline).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(advice.reason).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8).muted()
+                Text(advice.headline).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(advice.reason).font(.pg(size: 11)).lineLimit(1).minimumScaleFactor(0.8).muted()
             }
             Spacer(minLength: 4)
             if advice.kind == .increase {
                 Button {
                     plans[id] = pending.map { SetDraft(weight: advice.weight, reps: $0.reps) }
                 } label: {
-                    Text(applied ? "적용됨" : "적용").font(.system(size: 12, weight: .bold)).lineLimit(1).fixedSize()
+                    Text(applied ? "적용됨" : "적용").font(.pg(size: 12, weight: .bold)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 12).frame(height: 30)
                         .background(.primary.opacity(applied ? 0.06 : 0.14), in: Capsule())
                 }
@@ -551,7 +554,9 @@ struct ActiveWorkoutView: View {
     }
 
     private func draftText(_ draft: SetDraft) -> String {
-        "\((draft.weight ?? 0).formatted(.number.precision(.fractionLength(0...1))))kg × \(draft.reps ?? 0)"
+        // No history means a 0 kg draft; "0kg" would read as a logged weight.
+        guard let weight = draft.weight, weight > 0 else { return "\(draft.reps ?? 0)회" }
+        return "\(weight.formatted(.number.precision(.fractionLength(0...1))))kg × \(draft.reps ?? 0)"
     }
 
     // MARK: Dock
@@ -590,20 +595,20 @@ struct ActiveWorkoutView: View {
         if let draft = pending[safe: index] {
             dockButton(id: "workout.checkSet", action: { log(id, offset: index) }) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(workout.sets(for: id).count + index + 1)세트 완료").font(.system(size: 18, weight: .black))
-                    Text(draftText(draft)).font(.system(size: 13, weight: .bold)).opacity(0.75)
+                    Text("\(workout.sets(for: id).count + index + 1)세트 완료").font(.pg(size: 18, weight: .black))
+                    Text(draftText(draft)).font(.pg(size: 13, weight: .bold)).opacity(0.75)
                 }
             }
         } else if let next = workout.exerciseIDs.first(where: { $0 != id && !plan(for: $0).isEmpty }) {
             dockButton(id: "workout.nextExercise", action: { selected = next }) {
                 HStack(spacing: 8) {
-                    Text("다음 종목").font(.system(size: 13, weight: .bold)).opacity(0.75)
-                    Text(store.exercise(id: next)?.displayName ?? next).font(.system(size: 17, weight: .black))
+                    Text("다음 종목").font(.pg(size: 13, weight: .bold)).opacity(0.75)
+                    Text(store.exercise(id: next)?.displayName ?? next).font(.pg(size: 17, weight: .black))
                 }
             }
         } else {
             dockButton(id: "workout.finishBottom", action: finish) {
-                PGIconLabel(title: "운동 마치기", icon: .flag, size: 18).font(.system(size: 18, weight: .black))
+                PGIconLabel(title: "운동 마치기", icon: .flag, size: 18).font(.pg(size: 18, weight: .black))
             }
         }
     }
@@ -760,7 +765,7 @@ private struct PRBadge: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text("PR").font(.system(size: 9, weight: .black))
+        Text("PR").font(.pg(size: 9, weight: .black))
             .padding(.horizontal, 4).padding(.vertical, 1)
             .foregroundStyle(theme.onCardBar)
             .background(theme.cardBar, in: RoundedRectangle(cornerRadius: 4))
@@ -773,7 +778,7 @@ private struct CheerLine: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .bold)).lineLimit(1).foregroundStyle(theme.cardBar)
+        Text(text).font(.pg(size: 13, weight: .bold)).lineLimit(1).foregroundStyle(theme.cardBar)
     }
 }
 
@@ -784,7 +789,7 @@ private struct CheckCircle: View {
     let state: State
 
     var body: some View {
-        Image(systemName: "checkmark").font(.system(size: 17, weight: .black))
+        Image(systemName: "checkmark").font(.pg(size: 17, weight: .black))
             .foregroundStyle(state == .done ? AnyShapeStyle(theme.onCardBar) : AnyShapeStyle(.primary.opacity(state == .current ? 0.7 : 0.3)))
             .frame(width: 44, height: 44)
             .background {
@@ -805,7 +810,7 @@ private struct ProgressMark: View {
 
     var body: some View {
         if total > 0 && done == total {
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .black))
+            Image(systemName: "checkmark").font(.pg(size: 13, weight: .black))
                 .foregroundStyle(theme.onCardBar)
                 .frame(width: 30, height: 30).background(theme.cardBar, in: Circle())
         } else {
@@ -814,7 +819,7 @@ private struct ProgressMark: View {
                 Circle().trim(from: 0, to: total > 0 ? Double(done) / Double(total) : 0)
                     .stroke(theme.cardBar, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(done)/\(total)").font(.system(size: 10, weight: .black)).monospacedDigit()
+                Text("\(done)/\(total)").font(.pg(size: 10, weight: .black)).monospacedDigit()
             }
             .frame(width: 38, height: 38)
         }
@@ -882,7 +887,7 @@ private struct RestWave: View {
     private func labels(remaining: TimeInterval, color: Color) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(remaining == 0 ? "휴식 끝" : "휴식").font(.system(size: 11, weight: .bold)).opacity(0.8)
+                Text(remaining == 0 ? "휴식 끝" : "휴식").font(.pg(size: 11, weight: .bold)).opacity(0.8)
                 Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -895,7 +900,7 @@ private struct RestWave: View {
     }
 
     private func chip(_ title: String, color: Color) -> some View {
-        Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+        Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity).frame(height: 40)
             .background(color.opacity(0.14), in: Capsule())
     }

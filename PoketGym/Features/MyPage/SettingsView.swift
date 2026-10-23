@@ -21,7 +21,7 @@ struct SettingsView: View {
                     ProfileAvatar(size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(profile.displayName).font(PGFont.title)
-                        Text(store.earnedTitles.last?.name ?? "프로필 편집").font(.system(size: 12)).muted()
+                        Text(store.earnedTitles.last?.name ?? "프로필 편집").font(.pg(size: 12)).muted()
                     }
                     Spacer()
                     PGChevron()
@@ -38,7 +38,7 @@ struct SettingsView: View {
                 NavigationLink { DeviceSettingsView(store: store) } label: {
                     PGRow("기기 연결") {
                         HStack(spacing: 6) {
-                            Text(store.health == nil ? "연결 안 됨" : "연결됨").font(.system(size: 13)).muted()
+                            Text(store.health == nil ? "연결 안 됨" : "연결됨").font(.pg(size: 13)).muted()
                             PGChevron()
                         }
                     }
@@ -48,7 +48,7 @@ struct SettingsView: View {
                     PGRow("테마") {
                         HStack(spacing: 8) {
                             ThemeSwatch(option: theme)
-                            Text(theme.name).font(.system(size: 13, weight: .bold)).muted()
+                            Text(theme.name).font(.pg(size: 13, weight: .bold)).muted()
                             PGChevron()
                         }
                     }
@@ -67,7 +67,7 @@ struct SettingsView: View {
                     PGRow("신체 정보") {
                         HStack(spacing: 6) {
                             if let date = store.bodyCompositions.first?.date {
-                                Text(date.formatted(.ko.month().day())).font(.system(size: 13)).muted()
+                                Text(date.formatted(.ko.month().day())).font(.pg(size: 13)).muted()
                             }
                             PGChevron()
                         }
@@ -82,11 +82,11 @@ struct SettingsView: View {
                     PGRow("이미지 출처") { PGChevron() }
                 }
                 Divider().overlay(.primary.opacity(0.12))
-                PGRow("버전") { Text(appVersion).font(.system(size: 13)).muted() }
+                PGRow("버전") { Text(appVersion).font(.pg(size: 13)).muted() }
             }
             .buttonStyle(.plain)
             .pgCard(padding: 12)
-            Text(EstimateDisclaimer.general).font(.system(size: 11)).muted().padding(.top, 4)
+            Text(EstimateDisclaimer.general).font(.pg(size: 11)).muted().padding(.top, 4)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
@@ -128,7 +128,7 @@ struct ThemePickerView: View {
         return Button { themeID = option.id } label: {
             HStack(spacing: 8) {
                 ThemeSwatch(option: option)
-                Text(option.name).font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(option.name).font(.pg(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).frame(height: 38)

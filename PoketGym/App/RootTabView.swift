@@ -41,6 +41,7 @@ struct RootTabView: View {
     @State private var sharedSession: WorkoutSession?
     @State private var sharingSummary = false
     @State private var profile = ProfileStore()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
     @AppStorage(SurfaceStyle.storageKey) private var surfaceRaw = SurfaceStyle.flat.rawValue
 
@@ -83,6 +84,10 @@ struct RootTabView: View {
                 }
             }
         }
+        // Fonts read the text size when a view is built, so a change in Settings rebuilds the screens;
+        // the cap keeps fixed-height rows and the tab bar from breaking at the largest sizes.
+        .id(typeSize)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .environment(\.theme, theme)
         .environment(\.surfaceStyle, SurfaceStyle(rawValue: surfaceRaw) ?? .flat)
         .environment(profile)
@@ -196,7 +201,10 @@ struct PGTabBar: View {
             .background(barFill, in: Capsule())
             .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
             Button(action: onStart) {
-                PGIconView(icon: hasActiveWorkout ? .dumbbell : .plus, size: 20)
+                VStack(spacing: 2) {
+                    PGIconView(icon: hasActiveWorkout ? .dumbbell : .play, size: 18)
+                    Text(hasActiveWorkout ? "이어서" : "시작").font(.pg(size: 10, weight: .bold)).lineLimit(1)
+                }
                     .frame(width: 54, height: 54)
                     .foregroundStyle(theme.onActionFill)
                     .background(theme.actionFill, in: Circle())
@@ -245,9 +253,9 @@ struct PGTabBar: View {
         let on = tab == item
         return Button { tab = item } label: {
             VStack(spacing: 3) {
-                Image(systemName: on ? item.selectedIcon : item.icon).font(.system(size: 19, weight: on ? .semibold : .regular))
+                Image(systemName: on ? item.selectedIcon : item.icon).font(.pg(size: 19, weight: on ? .semibold : .regular))
                     .frame(height: 22)
-                Text(item.title).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(item.title).font(.pg(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity).frame(height: 54)
             .foregroundStyle(ink.opacity(on ? 1 : 0.5))
@@ -266,21 +274,21 @@ struct MiniWorkoutBar: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     let onOpen: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 PGIconView(icon: .dumbbell, size: 30)
-                    .scaleEffect(pulse ? 1.08 : 0.94)
-                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+                    .scaleEffect(pulse ? 1.08 : 1)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("운동 중").font(.system(size: 11, weight: .bold)).opacity(0.75)
-                    Text(store.activeWorkout?.routineName ?? "자유 운동").font(.system(size: 15, weight: .bold)).lineLimit(1)
+                    Text("운동 중").font(.pg(size: 11, weight: .bold)).opacity(0.75)
+                    Text(store.activeWorkout?.routineName ?? "자유 운동").font(.pg(size: 15, weight: .bold)).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if let workout = store.activeWorkout { WorkoutClock(workout: workout, size: 20) }
-                Text("이어하기").font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+                Text("이어하기").font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize()
                     .padding(.horizontal, 12).frame(height: 32)
                     .background(theme.onAccent.opacity(0.18), in: Capsule())
             }
@@ -292,7 +300,16 @@ struct MiniWorkoutBar: View {
             .padding(.horizontal, PGMetric.screenPadding)
         }
         .buttonStyle(.plain)
-        .onAppear { pulse = true }
+        // A few beats to catch the eye, then still; the clock keeps moving on its own.
+        .task {
+            guard !reduceMotion else { return }
+            for _ in 0..<3 {
+                withAnimation(.easeInOut(duration: 0.9)) { pulse = true }
+                try? await Task.sleep(for: .seconds(0.9))
+                withAnimation(.easeInOut(duration: 0.9)) { pulse = false }
+                try? await Task.sleep(for: .seconds(0.9))
+            }
+        }
         .accessibilityLabel("운동 중, 이어하기")
         .accessibilityIdentifier("miniWorkoutBar")
     }

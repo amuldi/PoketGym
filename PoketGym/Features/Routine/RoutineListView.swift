@@ -14,8 +14,8 @@ struct RoutineListView: View {
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
                     header
                     if store.routines.isEmpty {
-                        Text("불러오기에서 분할을 고르거나 + 로 새 루틴을 만드세요")
-                            .font(.system(size: 13)).muted()
+                        Text("불러오기에서 분할을 고르거나 새 루틴을 만드세요")
+                            .font(.pg(size: 13)).muted()
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     }
                     ForEach(store.routines) { routine in
@@ -53,7 +53,7 @@ struct RoutineListView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text("내 루틴").font(PGFont.section)
-            Text("\(store.routines.count)").font(.system(size: 13, weight: .bold)).monospacedDigit().muted()
+            Text("\(store.routines.count)").font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
             Spacer()
             Menu {
                 ForEach(SplitTemplate.allCases) { split in
@@ -63,13 +63,18 @@ struct RoutineListView: View {
                     .accessibilityIdentifier("split.\(split.rawValue)")
                 }
             } label: {
-                Label("불러오기", systemImage: "square.and.arrow.down").font(.system(size: 13, weight: .bold))
+                Label("불러오기", systemImage: "square.and.arrow.down").font(.pg(size: 13, weight: .bold))
                     .padding(.horizontal, 12).frame(height: 32)
                     .background(.primary.opacity(0.1), in: Capsule())
             }
             .accessibilityIdentifier("routine.loadSplit")
-            Button { showingNew = true } label: { PGIconButtonLabel(systemName: "plus", filled: true) }
-                .buttonStyle(.plain)
+            Button { showingNew = true } label: {
+                Label("새 루틴", systemImage: "plus").font(.pg(size: 13, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .foregroundStyle(theme.onActionFill)
+                    .background(theme.actionFill, in: Capsule())
+            }
+            .buttonStyle(.plain)
                 .accessibilityLabel("새 루틴")
                 .accessibilityIdentifier("routine.new")
         }
@@ -121,8 +126,8 @@ struct RoutineItemsEditor: View {
             HStack(spacing: 10) {
                 if let exercise { MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.figureSides, height: 38) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.displayName ?? item.exerciseID).font(.system(size: 15, weight: .bold)).lineLimit(1)
-                    if let exercise { Text(exercise.muscleSummary).font(.system(size: 11)).lineLimit(1).muted() }
+                    Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(1)
+                    if let exercise { Text(exercise.muscleSummary).font(.pg(size: 11)).lineLimit(1).muted() }
                 }
                 Spacer(minLength: 4)
                 iconButton("chevron.up", "위로") { move(index, by: -1) }.disabled(index == 0).opacity(index == 0 ? 0.25 : 1)
@@ -145,7 +150,7 @@ struct RoutineItemsEditor: View {
 
     private func iconButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .bold)).frame(width: 32, height: 32)
+            Image(systemName: symbol).font(.pg(size: 12, weight: .bold)).frame(width: 32, height: 32)
                 .background(.primary.opacity(0.08), in: Circle())
         }
         .buttonStyle(.plain)
@@ -154,14 +159,14 @@ struct RoutineItemsEditor: View {
 
     private func counter(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(.system(size: 12, weight: .bold)).muted().frame(width: 30, alignment: .leading)
+            Text(title).font(.pg(size: 12, weight: .bold)).muted().frame(width: 30, alignment: .leading)
             Button { set(max(value - 1, range.lowerBound)) } label: { Image(systemName: "minus").frame(width: 32, height: 32) }
                 .accessibilityLabel("\(title) 빼기")
-            Text("\(value)").font(.system(size: 16, weight: .black)).monospacedDigit().frame(minWidth: 26)
+            Text("\(value)").font(.pg(size: 16, weight: .black)).monospacedDigit().frame(minWidth: 26)
             Button { set(min(value + 1, range.upperBound)) } label: { Image(systemName: "plus").frame(width: 32, height: 32) }
                 .accessibilityLabel("\(title) 더하기")
         }
-        .font(.system(size: 12, weight: .bold))
+        .font(.pg(size: 12, weight: .bold))
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
@@ -194,8 +199,8 @@ struct RoutineDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Button { startRename() } label: {
                         HStack(spacing: 6) {
-                            Text(routine.name).font(.system(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                            Image(systemName: "pencil").font(.system(size: 15, weight: .bold)).opacity(0.5)
+                            Text(routine.name).font(.pg(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                            Image(systemName: "pencil").font(.pg(size: 15, weight: .bold)).opacity(0.5)
                         }
                     }
                     .buttonStyle(.plain)
@@ -215,7 +220,7 @@ struct RoutineDetailView: View {
                 .accessibilityIdentifier("routine.addExercise")
             if let errorMessage { Text(errorMessage).font(PGFont.caption).foregroundStyle(.red) }
             Button("루틴 삭제", role: .destructive) { confirmingDelete = true }
-                .font(.system(size: 13, weight: .bold)).foregroundStyle(.red)
+                .font(.pg(size: 13, weight: .bold)).foregroundStyle(.red)
                 .frame(maxWidth: .infinity).padding(.top, 8)
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -271,7 +276,7 @@ struct NewRoutineView: View {
                     VStack(alignment: .leading, spacing: PGMetric.gap) {
                         Text("새 루틴").font(PGFont.question)
                         TextField("루틴 이름", text: $name)
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.pg(size: 17, weight: .bold))
                             .padding(.horizontal, 14).frame(height: 50)
                             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityIdentifier("newRoutine.name")
@@ -324,11 +329,11 @@ struct WeekPlanCard: View {
                 modeSwitch
             }
             HStack(spacing: 8) {
-                Text(caption).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.85).muted()
+                Text(caption).font(.pg(size: 12)).lineLimit(1).minimumScaleFactor(0.85).muted()
                 Spacer(minLength: 4)
                 if store.planMode == .rotation {
                     Button("처음부터") { store.restartRotation() }
-                        .font(.system(size: 12, weight: .bold)).opacity(0.7)
+                        .font(.pg(size: 12, weight: .bold)).opacity(0.7)
                         .accessibilityHint("오늘부터 첫 루틴으로 다시 시작해요")
                 }
             }
@@ -341,7 +346,7 @@ struct WeekPlanCard: View {
     private var caption: String {
         switch store.planMode {
         case .weekday:
-            store.trainingDays.isEmpty ? "요일을 눌러 그날 할 루틴을 정하세요" : "주 \(store.trainingDays.count)일  요일을 눌러 루틴을 바꿔요"
+            store.trainingDays.isEmpty ? "요일을 눌러 루틴을 정하세요. 정하기 전엔 루틴을 순서대로 보여줘요" : "주 \(store.trainingDays.count)일  요일을 눌러 루틴을 바꿔요"
         case .rotation:
             "운동한 날 기준으로 루틴을 순서대로 돌려요"
         }
@@ -352,7 +357,7 @@ struct WeekPlanCard: View {
             ForEach([(PlanMode.weekday, "요일 고정"), (PlanMode.rotation, "연속 순환")], id: \.0) { mode, title in
                 let on = store.planMode == mode
                 Button { withAnimation(.snappy) { store.setPlanMode(mode) } } label: {
-                    Text(title).font(.system(size: 12, weight: .bold)).lineLimit(1).fixedSize()
+                    Text(title).font(.pg(size: 12, weight: .bold)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 11).frame(height: 28)
                         .foregroundStyle(on ? theme.onAccent : .primary.opacity(0.6))
                         .background { if on { Capsule().fill(theme.accentColor) } }
@@ -416,11 +421,11 @@ struct WeekPlanCard: View {
     private var restRow: some View {
         HStack(spacing: 8) {
             Text((store.routines.map { Self.short($0.name) } + [store.rotationRestDays == 0 ? "다시 처음" : "휴식"]).joined(separator: " → "))
-                .font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                .font(.pg(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 6)
-            Text("휴식").font(.system(size: 12, weight: .bold)).muted()
+            Text("휴식").font(.pg(size: 12, weight: .bold)).muted()
             stepper("minus", label: "휴식 하루 줄이기") { store.setRotationRestDays(store.rotationRestDays - 1) }
-            Text("\(store.rotationRestDays)일").font(.system(size: 14, weight: .black)).monospacedDigit().frame(minWidth: 28)
+            Text("\(store.rotationRestDays)일").font(.pg(size: 14, weight: .black)).monospacedDigit().frame(minWidth: 28)
             stepper("plus", label: "휴식 하루 늘리기") { store.setRotationRestDays(store.rotationRestDays + 1) }
         }
         .padding(.top, 2)
@@ -440,9 +445,9 @@ struct WeekPlanCard: View {
     /// `undecided`: nothing is planned yet, so empty days read "–" rather than claiming a rest day.
     private func dayCell(_ label: String, routine: Routine?, isToday: Bool, undecided: Bool = false) -> some View {
         VStack(spacing: 3) {
-            Text(label).font(.system(size: 11, weight: .bold)).opacity(routine == nil ? 0.6 : 0.85)
+            Text(label).font(.pg(size: 11, weight: .bold)).opacity(routine == nil ? 0.6 : 0.85)
             Text(routine.map { Self.short($0.name) } ?? (undecided ? "–" : "휴식"))
-                .font(.system(size: 12, weight: routine == nil ? .semibold : .black))
+                .font(.pg(size: 12, weight: routine == nil ? .semibold : .black))
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .opacity(routine == nil ? 0.45 : 1)
         }
@@ -458,7 +463,7 @@ struct WeekPlanCard: View {
 
     private func stepper(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
+            Image(systemName: symbol).font(.pg(size: 12, weight: .bold)).frame(width: 30, height: 30)
                 .background(.primary.opacity(0.1), in: Circle())
         }
         .buttonStyle(.plain)

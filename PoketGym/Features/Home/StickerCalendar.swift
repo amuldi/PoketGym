@@ -24,7 +24,7 @@ struct StickerCalendar: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(month.formatted(.dateTime.month(.wide).locale(Locale(identifier: "en_US"))).uppercased().prefix(3))
                     .font(PGFont.display(20))
-                Text(month.formatted(.ko.year())).font(.system(size: 12, weight: .bold)).muted()
+                Text(month.formatted(.ko.year())).font(.pg(size: 12, weight: .bold)).muted()
                 Spacer()
                 HStack(spacing: 18) {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }
@@ -32,11 +32,11 @@ struct StickerCalendar: View {
                     Button { shift(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("다음 달")
                 }
-                .font(.system(size: 14, weight: .bold)).opacity(0.6)
+                .font(.pg(size: 14, weight: .bold)).opacity(0.6)
             }
             HStack(spacing: 0) {
                 ForEach(["일", "월", "화", "수", "목", "금", "토"], id: \.self) {
-                    Text($0).font(.system(size: 10, weight: .semibold)).frame(maxWidth: .infinity).muted()
+                    Text($0).font(.pg(size: 10, weight: .semibold)).frame(maxWidth: .infinity).muted()
                 }
             }
             grid
@@ -128,9 +128,9 @@ private struct DayCell: View {
 
     private var number: some View {
         Text("\(Calendar.current.component(.day, from: day))")
-            .font(.system(size: 10, weight: .bold)).monospacedDigit()
+            .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
             .foregroundStyle(isToday ? theme.onAccent : theme.cardText)
-            .frame(width: 18, height: 18)
+            .frame(width: 20, height: 20)
             .background { if isToday { Circle().fill(theme.accentColor) } }
             // A halo in the card color keeps the number readable on top of a sticker.
             .shadow(color: stickers.isEmpty || isToday ? .clear : theme.cardColor, radius: 2)
