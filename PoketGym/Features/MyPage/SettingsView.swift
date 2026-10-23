@@ -183,22 +183,34 @@ struct ThemeSwatch: View {
 struct ThemePickerView: View {
     @Environment(\.theme) private var theme
     @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
+    @State private var showingAll = false
+
+    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
+        let others = Theme.all.filter { !Theme.recommendedIDs.contains($0.id) }
         PGScreen {
             Text("테마").font(PGFont.question).padding(.top, 4)
             // What the choice looks like, before leaving this page.
             ThemePreview(option: theme)
-            ForEach([(ColorScheme.dark, "어두운 테마"), (.light, "밝은 테마")], id: \.1) { scheme, title in
-                let options = Theme.all.filter { $0.colorScheme == scheme }
-                if !options.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(.pg(size: 12, weight: .bold)).muted()
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                            ForEach(options) { option in themeChip(option) }
-                        }
+            // Six distinct looks first; the rest, many of them close variations, behind one button.
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(Theme.recommended) { option in themeChip(option) }
+            }
+            if showingAll || others.contains(where: { $0.id == themeID }) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("다른 테마").font(.pg(size: 12, weight: .bold)).muted()
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(others) { option in themeChip(option) }
                     }
                 }
+            } else {
+                Button { withAnimation(.snappy) { showingAll = true } } label: {
+                    Text("테마 \(others.count)개 더 보기").font(.pg(size: 13, weight: .bold))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("theme.more")
             }
         }
         .navigationBarTitleDisplayMode(.inline)

@@ -108,6 +108,8 @@ private struct TrainingPage: View {
         let total = days.reduce(0, +)
         let top = max(days.max() ?? 0, 1)
         let today = 6
+        // Only one peak label, the most recent, when two days tie for the most.
+        let peak = days.lastIndex(of: days.max() ?? 0)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -129,7 +131,7 @@ private struct TrainingPage: View {
                     let lit = i == today && days[i] > 0
                     VStack(spacing: 4) {
                         Spacer(minLength: 0)
-                        if days[i] > 0, lit || days[i] == days.max() {
+                        if days[i] > 0, lit || i == peak {
                             Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
                                 .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
                                 .opacity(lit ? 1 : 0.6)

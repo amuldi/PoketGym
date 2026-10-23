@@ -95,14 +95,15 @@ struct RoutineListView: View {
     private func row(_ routine: Routine) -> some View {
         let levels = store.muscleLevels(for: routine)
         return HStack(spacing: 12) {
-            MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 40)
-                .frame(width: 34, height: 44)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
                     if routine.id == store.todayRoutine?.id { PGPill(title: "오늘") }
                 }
-                MetaLine(["\(routine.items.count)종목", "\(routine.items.reduce(0) { $0 + $1.sets })세트"])
+                HStack(spacing: 8) {
+                    MuscleChips(muscles: levels.mainMuscles())
+                    MetaLine(["\(routine.items.count)종목", "\(routine.items.reduce(0) { $0 + $1.sets })세트"])
+                }
             }
             Spacer(minLength: 4)
             PGChevron()
@@ -137,7 +138,6 @@ struct RoutineItemsEditor: View {
         let exercise = store.exercise(id: item.exerciseID)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                if let exercise { MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.thumbnailSide, height: 38) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(1)
                     if let exercise { Text(exercise.muscleSummary).font(.pg(size: 11)).lineLimit(1).muted() }
@@ -145,6 +145,11 @@ struct RoutineItemsEditor: View {
                 Spacer(minLength: 4)
                 // Order and removal tucked into one menu, instead of three round buttons on every row.
                 Menu {
+                    if item.weightKg == nil {
+                        Button { items[index].weightKg = lastTopSet(item) ?? WeightUnit.current.kg(from: WeightUnit.current.barWeight) } label: {
+                            Label("목표 무게 정하기", systemImage: "scalemass")
+                        }
+                    }
                     if index > 0 { Button { move(index, by: -1) } label: { Label("위로", systemImage: "arrow.up") } }
                     if index < items.count - 1 { Button { move(index, by: 1) } label: { Label("아래로", systemImage: "arrow.down") } }
                     Button(role: .destructive) { items.remove(at: index) } label: { Label("종목 빼기", systemImage: "trash") }
@@ -158,16 +163,22 @@ struct RoutineItemsEditor: View {
                 counter("세트", value: item.sets, range: 1...10) { items[index].sets = $0 }
                 counter("회", value: item.reps, range: 1...50) { items[index].reps = $0 }
             }
-            weightCounter(index, item)
+            // Most items follow last time's weight; the line appears only once a target is set.
+            if item.weightKg != nil { weightCounter(index, item) }
         }
         .padding(.vertical, 10)
     }
 
-    /// Target weight in the user's unit. Empty means "last time's weight", which is the usual case;
-    /// the first ± starts from last time's top set, and the value can be cleared back to empty.
+    /// Last time's heaviest working set of the item's exercise.
+    private func lastTopSet(_ item: RoutineItem) -> Double? {
+        store.sessions.lazy.compactMap { $0.sets.filter { $0.exerciseID == item.exerciseID && !$0.isWarmup }.map(\.weight).max() }.first
+    }
+
+    /// Target weight in the user's unit, set from the row menu (starting at last time's top set).
+    /// Clearing it goes back to last time's weight and folds the line away.
     private func weightCounter(_ index: Int, _ item: RoutineItem) -> some View {
         let unit = WeightUnit.current
-        let last = store.sessions.lazy.compactMap { $0.sets.filter { $0.exerciseID == item.exerciseID && !$0.isWarmup }.map(\.weight).max() }.first
+        let last = lastTopSet(item)
         let base = unit.display(item.weightKg ?? last ?? 0)
         let set = { (value: Double) in items[index].weightKg = unit.kg(from: max((value / unit.step).rounded() * unit.step, 0)) }
         return HStack(spacing: 6) {

@@ -1,16 +1,17 @@
 import SwiftUI
 
-/// After finishing a workout: check-in questions, a sticker pack to tear open, one reveal per
-/// sticker inside (lifetime milestones last), then the result.
+/// After finishing a workout: check-in questions, then a sticker pack that opens into its stickers
+/// on the same screen (lifetime milestones last), with the result one tap away.
 struct PostWorkoutView: View {
     @Environment(\.theme) private var theme
     let completion: WorkoutCompletion
     let store: WorkoutStore
 
-    private enum Stage: Equatable { case survey, pack, reveal(Int), result }
+    private enum Stage: Equatable { case survey, pack, result }
 
     @State private var stage: Stage = .survey
     @State private var answers: [Int] = []
+    private var openPack = false
 
     init(completion: WorkoutCompletion, store: WorkoutStore) {
         self.completion = completion
@@ -18,7 +19,7 @@ struct PostWorkoutView: View {
         #if DEBUG
         switch ProcessInfo.processInfo.environment["PG_STAGE"] {
         case "pack": _stage = State(initialValue: .pack)
-        case "reveal": _stage = State(initialValue: .reveal(0))
+        case "reveal": _stage = State(initialValue: .pack); openPack = true
         case "result": _stage = State(initialValue: .result)
         default: break
         }
@@ -44,10 +45,8 @@ struct PostWorkoutView: View {
         }
     }
 
-    /// Every sticker earned, in the order the reveal shows them.
-    private var awards: [StickerAward] {
-        ([completion.award, completion.liftAward].compactMap { $0 }) + completion.weeklyAwards + completion.milestoneAwards
-    }
+    /// Every sticker earned, in the order the pack shows them.
+    private var awards: [StickerAward] { completion.allAwards }
 
     var body: some View {
         ZStack {
@@ -59,12 +58,7 @@ struct PostWorkoutView: View {
                     .id(answers.count)
                     .transition(.push(from: .trailing))
             case .pack:
-                StickerPackView(awards: awards) { stage = .reveal(0) }
-                    .transition(.opacity)
-            case .reveal(let index):
-                StickerRevealView(award: awards[index], position: index + 1, count: awards.count,
-                                  sessionKg: completion.session.volume, onNext: { next(after: index) }, onSkipAll: { stage = .result })
-                    .id(index)
+                StickerPackView(awards: awards, sessionKg: completion.session.volume, opened: openPack) { stage = .result }
                     .transition(.opacity)
             case .result:
                 WorkoutResultView(completion: completion, report: store.report(for: completion.session.id), store: store)
@@ -93,8 +87,11 @@ struct PostWorkoutView: View {
     }
 
     private func afterSurvey() { stage = awards.isEmpty ? .result : .pack }
+}
 
-    private func next(after index: Int) { stage = index + 1 < awards.count ? .reveal(index + 1) : .result }
+extension WorkoutCompletion {
+    /// Every sticker of the workout: session, heaviest set, week, then lifetime milestones.
+    var allAwards: [StickerAward] { ([award, liftAward].compactMap { $0 }) + weeklyAwards + milestoneAwards }
 }
 
 // MARK: - Survey
@@ -130,6 +127,8 @@ private struct SurveyPage: View {
             }
             .frame(maxWidth: .infinity)
             .pgCard()
+            // Tall screens give the extra room to the silhouette, not to a gap above the question.
+            .layoutPriority(1)
             Spacer(minLength: 0)
             Text(question.title).font(PGFont.question).frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 10) {
@@ -160,26 +159,29 @@ private struct SurveyPage: View {
 
     /// The sticker waiting behind the survey, shown only as a silhouette so the reveal still surprises.
     private var mysterySticker: some View {
-        let awards = ([completion.award, completion.liftAward].compactMap { $0 }) + completion.weeklyAwards + completion.milestoneAwards
+        let awards = completion.allAwards
         return VStack(spacing: 10) {
             ZStack {
-                Circle().fill(RadialGradient(colors: [theme.accentColor.opacity(0.35), .clear], center: .center, startRadius: 4, endRadius: 110))
-                    .frame(width: 220, height: 220)
+                Circle().fill(RadialGradient(colors: [theme.accentColor.opacity(0.35), .clear], center: .center, startRadius: 4, endRadius: 120))
+                    .frame(width: 240, height: 240)
                 if let first = awards.first {
                     Image(first.sticker.imageName).renderingMode(.template).resizable().scaledToFit()
                         .foregroundStyle(theme.cardText.opacity(0.9))
-                        .frame(width: 150, height: 130)
+                        .frame(maxWidth: 210, maxHeight: 190)
+                        .padding(.vertical, 20)
                         .rotationEffect(.degrees(-6))
                         .overlay(Text("?").font(PGFont.display(54)).foregroundStyle(theme.cardColor))
                 } else {
                     Image("Brand/silhouette").renderingMode(.template).resizable().scaledToFit()
-                        .foregroundStyle(theme.cardText.opacity(0.85)).frame(height: 130)
+                        .foregroundStyle(theme.cardText.opacity(0.85)).frame(maxHeight: 190)
+                        .padding(.vertical, 20)
                 }
             }
-            .frame(height: 170)
+            .frame(minHeight: 170, maxHeight: 240)
+            .clipped()
             // The stickers are already earned; the survey only sharpens next time's suggestions.
             VStack(spacing: 3) {
-                Text(awards.isEmpty ? "오늘 운동 끝" : "스티커 \(awards.count)장을 받았어요").font(.pg(size: 14, weight: .bold))
+                Text("오늘 운동 끝").font(.pg(size: 14, weight: .bold))
                 Text("\(questions.count)가지만 답하면 다음 추천이 정확해져요").font(.pg(size: 12)).muted()
             }
             .lineLimit(1)
@@ -191,14 +193,29 @@ private struct SurveyPage: View {
 // MARK: - Sticker pack
 
 /// A sealed foil pack holding every sticker of the workout. Tap or swipe across to tear the top
-/// strip off; the stickers then come out one at a time.
+/// strip off; the stickers then come out on the same screen, one page each, with the result one
+/// button away.
 private struct StickerPackView: View {
     @Environment(\.theme) private var theme
     let awards: [StickerAward]
-    let onOpen: () -> Void
+    let sessionKg: Double
+    let onDone: () -> Void
 
-    @State private var torn = false
+    @State private var torn: Bool
+    @State private var opened: Bool
     @State private var shine = false
+    @State private var page = 0
+    @State private var shownKg = 0.0
+    /// Pages whose flip already played, so swiping back does not replay it.
+    @State private var played: Set<Int> = []
+
+    init(awards: [StickerAward], sessionKg: Double, opened: Bool = false, onDone: @escaping () -> Void) {
+        self.awards = awards
+        self.sessionKg = sessionKg
+        self.onDone = onDone
+        _torn = State(initialValue: opened)
+        _opened = State(initialValue: opened)
+    }
 
     private var hasLifetime: Bool { awards.contains { $0.band == .lifetime } }
 
@@ -206,25 +223,31 @@ private struct StickerPackView: View {
         ZStack {
             RadialGradient(colors: [theme.accentColor.opacity(0.22), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 10, endRadius: 360)
                 .ignoresSafeArea()
-            VStack(spacing: 22) {
-                Text("오늘의 스티커 팩").font(PGFont.label).muted()
-                pack
-                VStack(spacing: 8) {
-                    Text("\(awards.count)장 들어 있어요").font(.pg(size: 18, weight: .bold))
-                    HStack(spacing: 6) {
-                        ForEach(bands, id: \.self) { band in
-                            Text(band.displayName).font(.pg(size: 11, weight: .bold))
-                                .padding(.horizontal, 9).padding(.vertical, 4)
-                                .background(.primary.opacity(0.1), in: Capsule())
-                        }
-                    }
-                    // Right under the pack, where the eyes already are.
-                    Text(torn ? " " : "눌러서 뜯기").font(.pg(size: 12)).muted().padding(.top, 10)
-                }
-                Spacer()
-            }
-            .padding(.top, 90)
+            if opened { stickers.transition(.opacity) } else { sealed.transition(.opacity) }
         }
+        .animation(.easeOut(duration: 0.25), value: opened)
+    }
+
+    private var sealed: some View {
+        VStack(spacing: 22) {
+            Text("오늘의 스티커 팩").font(PGFont.label).muted()
+            pack
+            VStack(spacing: 8) {
+                Text("\(awards.count)장 들어 있어요").font(.pg(size: 18, weight: .bold))
+                HStack(spacing: 6) {
+                    ForEach(bands, id: \.self) { band in
+                        Text(band.displayName).font(.pg(size: 11, weight: .bold))
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(.primary.opacity(0.1), in: Capsule())
+                    }
+                }
+                // Right under the pack, where the eyes already are.
+                Text(torn ? " " : "눌러서 뜯기").font(.pg(size: 12)).muted().padding(.top, 10)
+            }
+            Spacer()
+        }
+        .padding(.top, 90)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { tear() }
         .gesture(DragGesture(minimumDistance: 20).onEnded { if abs($0.translation.width) > 40 { tear() } })
@@ -235,6 +258,44 @@ private struct StickerPackView: View {
         .accessibilityHint("두 번 눌러서 뜯기")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("pack")
+    }
+
+    /// The opened pack: the day's total once at the top, one sticker per page, the result below.
+    private var stickers: some View {
+        VStack(spacing: 6) {
+            Text(Int(shownKg).formatted()).font(PGFont.display(46)).monospacedDigit()
+                .contentTransition(.numericText(value: shownKg))
+            Text("오늘 든 총 무게").font(PGFont.label).muted()
+            TabView(selection: $page) {
+                ForEach(Array(awards.enumerated()), id: \.offset) { index, award in
+                    StickerRevealCard(award: award, alreadyPlayed: played.contains(index),
+                                      onPlayed: { played.insert(index) },
+                                      onTapDone: { advance(from: index) })
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(maxHeight: 400)
+            if awards.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(awards.indices, id: \.self) { i in
+                        Circle().fill(.primary.opacity(i == page ? 0.9 : 0.25)).frame(width: 6, height: 6)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            Spacer(minLength: 12)
+            if awards.count > 1, page < awards.count - 1 {
+                Text("옆으로 넘기면 다음 스티커").font(.pg(size: 12)).muted()
+            }
+            Button("결과 보기", action: onDone)
+                .buttonStyle(PGButtonStyle())
+                .accessibilityIdentifier("reveal.result")
+                .padding(.horizontal, PGMetric.screenPadding)
+                .padding(.bottom, 20)
+        }
+        .padding(.top, 50)
+        .onAppear { withAnimation(.easeOut(duration: 0.6)) { shownKg = sessionKg } }
     }
 
     /// Where the stickers came from (운동 1회, 한 번에 든 무게, 주간 누적...), in reveal order.
@@ -296,25 +357,32 @@ private struct StickerPackView: View {
         guard !torn else { return }
         withAnimation(.easeIn(duration: 0.45)) { torn = true }
         Task {
-            try? await Task.sleep(for: .milliseconds(520))
-            onOpen()
+            try? await Task.sleep(for: .milliseconds(450))
+            opened = true
+        }
+    }
+
+    /// Tapping a sticker that has finished turns to the next one; the last one leads to the result.
+    private func advance(from index: Int) {
+        if index + 1 < awards.count {
+            withAnimation(.snappy) { page = index + 1 }
+        } else {
+            onDone()
         }
     }
 }
 
 // MARK: - Sticker reveal
 
-/// Count the total up, pop a black silhouette, flip it to color, then name it. Tap to skip ahead.
-private struct StickerRevealView: View {
+/// One sticker coming out of the pack: a black silhouette pops, flips to color, then is named.
+/// Tap to skip ahead; a finished card turns to the next one.
+private struct StickerRevealCard: View {
     @Environment(\.theme) private var theme
     let award: StickerAward
-    let position: Int
-    let count: Int
-    let sessionKg: Double
-    let onNext: () -> Void
-    let onSkipAll: () -> Void
+    let alreadyPlayed: Bool
+    let onPlayed: () -> Void
+    let onTapDone: () -> Void
 
-    @State private var shownKg = 0.0
     @State private var popped = false
     @State private var frontAngle = 0.0
     @State private var backAngle = -90.0
@@ -322,53 +390,33 @@ private struct StickerRevealView: View {
     @State private var finished = false
 
     var body: some View {
-        ZStack {
-            RadialGradient(colors: [theme.accentColor.opacity(0.22), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 10, endRadius: 360)
-                .ignoresSafeArea()
-            VStack(spacing: 6) {
-                if count > 1 {
-                    HStack(spacing: 6) {
-                        ForEach(1...count, id: \.self) { i in
-                            Circle().fill(.primary.opacity(i <= position ? 0.9 : 0.25)).frame(width: 6, height: 6)
-                        }
-                    }
-                    .accessibilityLabel("\(count)장 중 \(position)번째")
-                }
-                Text(Int(shownKg).formatted()).font(PGFont.display(46)).monospacedDigit()
-                    .contentTransition(.numericText(value: shownKg))
-                Text("오늘 든 총 무게").font(PGFont.label).muted()
-                ZStack {
-                    sticker.brightness(-1).opacity(0.92)
-                        .rotation3DEffect(.degrees(frontAngle), axis: (0, 1, 0), perspective: 0.6)
-                        .opacity(frontAngle >= 90 ? 0 : 1)
-                    sticker.shadow(color: .black.opacity(0.4), radius: 12, y: 6)
-                        .rotation3DEffect(.degrees(backAngle), axis: (0, 1, 0), perspective: 0.6)
-                        .opacity(backAngle <= -90 ? 0 : 1)
-                }
-                .frame(width: 230, height: 230)
-                .scaleEffect(popped ? 1 : 0.6).opacity(popped ? 1 : 0)
-                .padding(.top, 18)
-                Text("NEW").font(PGFont.script(30)).foregroundStyle(theme.bgBar).opacity(named && award.isNew ? 1 : 0)
-                Text(award.phrase).font(.pg(size: 18, weight: .bold)).opacity(named ? 1 : 0).offset(y: named ? 0 : 8)
-                Spacer()
-                VStack(spacing: 14) {
-                    Text(finished ? (position == count ? "눌러서 결과 보기" : "눌러서 다음 스티커") : "눌러서 공개").font(.pg(size: 13, weight: .semibold))
-                    if count > 1, position < count {
-                        Button("모두 건너뛰기", action: onSkipAll).font(.pg(size: 12)).muted()
-                            .accessibilityIdentifier("reveal.skipAll")
-                    }
-                }
-                .padding(.bottom, 30)
+        VStack(spacing: 6) {
+            ZStack {
+                sticker.brightness(-1).opacity(0.92)
+                    .rotation3DEffect(.degrees(frontAngle), axis: (0, 1, 0), perspective: 0.6)
+                    .opacity(frontAngle >= 90 ? 0 : 1)
+                sticker.shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+                    .rotation3DEffect(.degrees(backAngle), axis: (0, 1, 0), perspective: 0.6)
+                    .opacity(backAngle <= -90 ? 0 : 1)
             }
-            .padding(.top, 70)
+            .frame(width: 230, height: 230)
+            .scaleEffect(popped ? 1 : 0.6).opacity(popped ? 1 : 0)
+            .padding(.top, 18)
+            Text("NEW").font(PGFont.script(30)).foregroundStyle(theme.bgBar).opacity(named && award.isNew ? 1 : 0)
+            Text(award.phrase).font(.pg(size: 18, weight: .bold)).opacity(named ? 1 : 0).offset(y: named ? 0 : 8)
+            Text(award.band.displayName).font(.pg(size: 11, weight: .bold))
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(.primary.opacity(0.1), in: Capsule())
+                .opacity(named ? 1 : 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
-        .onTapGesture { finished ? onNext() : finish() }
+        .onTapGesture { finished ? onTapDone() : finish() }
         .task { await play() }
         .sensoryFeedback(.impact(weight: .heavy), trigger: popped)
         .sensoryFeedback(.success, trigger: backAngle)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(award.phrase)
+        .accessibilityLabel("\(award.phrase), \(award.band.displayName)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("reveal")
     }
@@ -378,8 +426,8 @@ private struct StickerRevealView: View {
     }
 
     private func play() async {
-        withAnimation(.easeOut(duration: 0.6)) { shownKg = sessionKg }
-        try? await Task.sleep(for: .milliseconds(600))
+        guard !alreadyPlayed else { show(); return }
+        try? await Task.sleep(for: .milliseconds(300))
         withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { popped = true }
         try? await Task.sleep(for: .milliseconds(500))
         guard !finished else { return }
@@ -390,13 +438,17 @@ private struct StickerRevealView: View {
         guard !finished else { return }
         withAnimation(.easeOut(duration: 0.3)) { named = true }
         finished = true
+        onPlayed()
     }
 
     private func finish() {
+        withAnimation(.easeOut(duration: 0.2)) { show() }
+        onPlayed()
+    }
+
+    private func show() {
         finished = true
-        withAnimation(.easeOut(duration: 0.2)) {
-            shownKg = sessionKg; popped = true; frontAngle = 90; backAngle = 0; named = true
-        }
+        popped = true; frontAngle = 90; backAngle = 0; named = true
     }
 }
 
@@ -429,7 +481,7 @@ struct WorkoutResultView: View {
             .padding(.horizontal, PGMetric.screenPadding)
             ScrollView {
                 VStack(spacing: PGMetric.sectionGap) {
-                    if let award = completion.award { hero(award) }
+                    if let award = heroAward { hero(award) }
                     tiles
                     // Named for what it makes, instead of a bare share icon in the corner.
                     Button { showingShare = true } label: { Label("기록 카드 만들기", systemImage: "square.and.arrow.up") }
@@ -454,8 +506,15 @@ struct WorkoutResultView: View {
         .onAppear { Task { try? await Task.sleep(for: .milliseconds(250)); appeared += 1 } }
     }
 
+    /// The sticker shown large: the session one, unless it is kept off shared cards (brand cars,
+    /// nudity); then the first of the others that is not.
+    private var heroAward: StickerAward? {
+        guard let award = completion.award, !award.sticker.isShareable else { return completion.award }
+        return completion.allAwards.first { $0.sticker.isShareable } ?? award
+    }
+
     private var shareContent: ShareContent {
-        let awards = ([completion.award, completion.liftAward].compactMap { $0 }) + completion.weeklyAwards + completion.milestoneAwards
+        let awards = completion.allAwards
         let record = completion.newRecords.first(where: { $0.kind == .e1RM }).map {
             "\(store.exercise(id: $0.exerciseID)?.displayName ?? $0.exerciseID) PR \($0.current.kgText)"
         }
@@ -581,7 +640,7 @@ struct WorkoutResultView: View {
     /// The other stickers of the workout as small cards: what it equals and which band it came from.
     @ViewBuilder
     private var otherAwards: some View {
-        let others = ([completion.liftAward].compactMap { $0 }) + completion.weeklyAwards + completion.milestoneAwards
+        let others = completion.allAwards.filter { $0 != heroAward }
         if !others.isEmpty {
             VStack(alignment: .leading, spacing: PGMetric.gap) {
                 Text("함께 받은 스티커").font(PGFont.section)

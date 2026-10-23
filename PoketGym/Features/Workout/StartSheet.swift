@@ -48,13 +48,15 @@ struct StartSheet: View {
         let levels = store.muscleLevels(for: routine)
         let first = routine.exerciseIDs.first.flatMap { store.exercise(id: $0)?.displayName }
         return HStack(spacing: 12) {
-            MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 48)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(routine.name).font(.pg(size: 15, weight: .bold))
                     if isToday { PGPill(title: "오늘") }
                 }
-                MetaLine(["\(routine.exerciseIDs.count)종목"] + (first.map { ["\($0)부터"] } ?? []))
+                HStack(spacing: 8) {
+                    MuscleChips(muscles: levels.mainMuscles())
+                    MetaLine(["\(routine.exerciseIDs.count)종목"] + (first.map { ["\($0)부터"] } ?? []))
+                }
             }
             Spacer()
             Image(systemName: "play.fill").font(.pg(size: 13, weight: .bold)).opacity(0.6)

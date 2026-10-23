@@ -249,12 +249,12 @@ struct BodyCompositionFormView: View {
                 }
                 Section {
                     field("키 (cm)", $draft.heightCm)
-                    field("체중 (kg)", $draft.weightKg)
+                    field("체중 (\(unit.symbol))", weight($draft.weightKg))
                     field("체지방률 (%)", $draft.bodyFatPercent)
                     if draft.bodyFatPercent == nil {
-                        field("체지방량 (kg)", $draft.bodyFatMassKg)
+                        field("체지방량 (\(unit.symbol))", weight($draft.bodyFatMassKg))
                     }
-                    field("골격근량 (kg, 선택)", $draft.skeletalMuscleKg)
+                    field("골격근량 (\(unit.symbol), 선택)", weight($draft.skeletalMuscleKg))
                 } footer: {
                     if draft.source == .scan {
                         Text("결과지에서 자동으로 읽은 값입니다. 결과지와 다르면 고쳐 주세요.")
@@ -292,6 +292,15 @@ struct BodyCompositionFormView: View {
                 }
             }
         }
+    }
+
+    private var unit: WeightUnit { .current }
+
+    /// A kg value typed and shown in the user's unit (one decimal); stored in kg as always.
+    private func weight(_ kg: Binding<Double?>) -> Binding<Double?> {
+        guard unit == .lb else { return kg }
+        return Binding(get: { kg.wrappedValue.map { (unit.display($0) * 10).rounded() / 10 } },
+                       set: { kg.wrappedValue = $0.map(unit.kg(from:)) })
     }
 
     private func field(_ title: String, _ value: Binding<Double?>) -> some View {

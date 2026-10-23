@@ -202,23 +202,43 @@ struct TopLiftsCard: View {
 
 // MARK: - Health
 
+/// The week of watch data. The readiness card above already turns it into today's verdict, so the
+/// graphs start folded behind one line and open on request.
 struct HealthPage: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var loading = false
+    @AppStorage("insightHealthExpanded") private var expanded = false
 
     var body: some View {
         if let health = store.health, !health.isEmpty {
-            sleepCard(health)
-            HStack(spacing: 8) {
-                trendTile("안정 심박", health, \.restingHR, unit: "bpm", color: theme.cardBar)
-                trendTile("HRV", health, \.hrv, unit: "ms", color: theme.cardBar)
+            Button { withAnimation(.snappy) { expanded.toggle() } } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("최근 7일 건강").font(PGFont.section)
+                        Text(Self.summary(health)).font(.pg(size: 12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).muted()
+                    }
+                    Spacer(minLength: 6)
+                    Text(expanded ? "접기" : "그래프 보기").font(.pg(size: 12, weight: .semibold)).muted()
+                    Image(systemName: "chevron.down").font(.pg(size: 11, weight: .bold)).muted()
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .pgCard(padding: 14)
             }
-            HStack(spacing: 8) {
-                trendTile("걸음", health, \.steps, unit: "", color: theme.cardBar, whole: true)
-                trendTile("활동 칼로리", health, \.activeKcal, unit: "kcal", color: theme.cardBar, whole: true)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("insight.health")
+            if expanded {
+                sleepCard(health)
+                HStack(spacing: 8) {
+                    trendTile("안정 심박", health, \.restingHR, unit: "bpm", color: theme.cardBar)
+                    trendTile("HRV", health, \.hrv, unit: "ms", color: theme.cardBar)
+                }
+                HStack(spacing: 8) {
+                    trendTile("걸음", health, \.steps, unit: "", color: theme.cardBar, whole: true)
+                    trendTile("활동 칼로리", health, \.activeKcal, unit: "kcal", color: theme.cardBar, whole: true)
+                }
+                sleepVolumeCard(health)
             }
-            sleepVolumeCard(health)
         } else {
             VStack(spacing: 12) {
                 Image("Brand/silhouette").resizable().scaledToFit().frame(height: 90).opacity(0.18)
@@ -233,6 +253,16 @@ struct HealthPage: View {
             .frame(maxWidth: .infinity)
             .pgCard()
         }
+    }
+
+    /// "수면 7.1시간  심박 58  HRV 45": the 7-night sleep average and the latest heart signals.
+    static func summary(_ health: HealthMetrics) -> String {
+        let sleep = health.values(\.sleepHours).suffix(7)
+        var parts: [String] = []
+        if !sleep.isEmpty { parts.append("수면 " + String(format: "%.1f", sleep.reduce(0, +) / Double(sleep.count)) + "시간") }
+        if let hr = health.values(\.restingHR).last { parts.append("안정 심박 \(Int(hr.rounded()))") }
+        if let hrv = health.values(\.hrv).last { parts.append("HRV \(Int(hrv.rounded()))") }
+        return parts.isEmpty ? "걸음과 활동 칼로리" : parts.joined(separator: "  ")
     }
 
     private func sleepCard(_ health: HealthMetrics) -> some View {

@@ -13,14 +13,12 @@ extension Exercise {
     }
 }
 
-/// One search result line: front-body thumbnail, name, muscles.
+/// One search result line: name and muscles.
 private struct ExerciseRow: View {
     let exercise: Exercise
 
     var body: some View {
         HStack(spacing: 12) {
-            MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.thumbnailSide, height: 44)
-                .frame(width: 32)
             VStack(alignment: .leading, spacing: 3) {
                 Text(exercise.displayName).font(.pg(size: 15, weight: .bold)).lineLimit(1)
                 Text(exercise.muscleSummary).font(.pg(size: 12)).opacity(0.6).lineLimit(1)

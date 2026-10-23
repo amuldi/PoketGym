@@ -255,7 +255,6 @@ struct ActiveWorkoutView: View {
         let finished = total > 0 && pending.isEmpty
         return Button { selected = id } label: {
             HStack(spacing: 12) {
-                figure(exercise, height: 34)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(PGFont.bodyBold).lineLimit(1)
                     Text(finished ? "완료" : pending.first.map { "다음  \(draftText($0))" } ?? "세트 없음")
@@ -281,7 +280,6 @@ struct ActiveWorkoutView: View {
         let currentIndex = min(current[id] ?? 0, max(pending.count - 1, 0))
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                figure(exercise, height: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(.pg(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     CheerLine(text: cheer(done: done, pending: pending, previous: previous, hasRecord: prIndex != nil))
@@ -363,20 +361,6 @@ struct ActiveWorkoutView: View {
 
     /// Progress and check color inside the exercise cards, picked against whatever the cards sit on.
     private var progress: Color { surface == .flat ? theme.bgBar : theme.cardBar }
-
-    /// Muscle thumbnail in a fixed-width tile, so names line up whether it shows one body or two.
-    private func figure(_ exercise: Exercise?, height: CGFloat) -> some View {
-        Group {
-            if let exercise {
-                MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.thumbnailSide, height: height)
-            } else {
-                PGIconView(icon: .dumbbell, size: height * 0.6).frame(height: height)
-            }
-        }
-        .frame(width: height * 0.9, height: height)
-        .padding(.horizontal, 6).padding(.vertical, 5)
-        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
 
     private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
         if hasRecord {
