@@ -12,7 +12,9 @@ targets:
   PoketGym:
     type: application
     platform: iOS
-    sources: [PoketGym]
+    sources: [PoketGym, Shared]
+    dependencies:
+      - target: PoketGymWidgets
     entitlements:
       path: PoketGym/PoketGym.entitlements
       properties:
@@ -25,9 +27,28 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: PokétGym
         INFOPLIST_KEY_NSCameraUsageDescription: 체성분 결과지 스캔과 운동 공유 카드용 사진 촬영에 카메라를 사용합니다.
         INFOPLIST_KEY_NSHealthShareUsageDescription: 건강 앱의 체중, 체지방률, 키와 수면, 심박, 걸음 수를 읽어 피지컬 레벨과 오늘의 준비도를 계산합니다.
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
+  PoketGymWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: PokétGym
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.poketgym.app.widgets
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
   PoketGymTests:
     type: bundle.unit-test
     platform: iOS

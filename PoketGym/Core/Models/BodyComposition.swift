@@ -1,7 +1,7 @@
 import Foundation
 
 /// One body-composition measurement (bioimpedance scale or analyzer result sheet).
-struct BodyComposition: Identifiable, Hashable, Sendable {
+struct BodyComposition: Identifiable, Hashable, Codable, Sendable {
     enum Source: String, Codable, CaseIterable, Sendable {
         case scan, health, manual
 

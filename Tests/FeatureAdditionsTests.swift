@@ -53,7 +53,8 @@ final class FeatureAdditionsTests: XCTestCase {
         let a = StrengthStandards.assess(exerciseID: "lat_pulldown", e1RM: 60, bodyweightKg: 80, sex: .male)!
         let b = StrengthStandards.assess(exerciseID: "seated_row", e1RM: 90, bodyweightKg: 80, sex: .male)!
         XCTAssertEqual(StrengthPart.back.best(in: [a, b])?.exerciseID, "seated_row")
-        XCTAssertEqual(ExerciseLibrary.byID["squat"]?.displayName, "바벨 풀 스쿼트")
+        XCTAssertEqual(ExerciseLibrary.byID["squat"]?.displayName, "바벨 스쿼트")
+        XCTAssertEqual(ExerciseLibrary.byID["leg_press"]?.displayName, "45도 레그프레스")
         XCTAssertFalse(ExerciseLibrary.all.contains { $0.displayName.range(of: "[가-힣]", options: .regularExpression) == nil })
     }
 }
@@ -86,9 +87,10 @@ final class RoutinePlanTests: XCTestCase {
         XCTAssertEqual(store.rotationDays(count: 6).compactMap { $0 }.count, 4)
     }
 
-    func testNewTitleNamesAreWarriorRanks() {
+    func testWeightTitlesNameTheWeight() {
         let names = Set(StickerTitles.all().map(\.name))
-        XCTAssertTrue(names.isSuperset(of: ["30톤의 전사", "드래곤 슬레이어", "75톤의 괴물"]))
+        XCTAssertTrue(names.isSuperset(of: ["주간 30톤", "누적 2천 톤", "주간 75톤"]))
+        XCTAssertFalse(names.contains { $0.contains("사나이") })
     }
 }
 

@@ -20,6 +20,7 @@ struct PhysicalLevelView: View {
         PGScreen {
             Text("피지컬").font(PGFont.question).padding(.top, 4)
             summaryCard
+            BodyComparisonCard(store: store)
             inputCard
             medalsCard
             if !store.bodyCompositions.isEmpty { historyCard }
@@ -29,6 +30,11 @@ struct PhysicalLevelView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
+        // Each new measurement moves the four-week reminder.
+        .onChange(of: store.bodyCompositions.first?.id) { _, _ in
+            guard let latest = store.bodyCompositions.first?.date else { return }
+            Task { await MeasurementReminder.schedule(after: latest) }
+        }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task { await readPhoto(item) }
@@ -60,8 +66,8 @@ struct PhysicalLevelView: View {
                     Spacer()
                 }
                 HStack(spacing: 8) {
-                    scoreTile("체지방", Int(a.fatScore.rounded()), "\(a.composition.bodyFatPercent.formatted(.number.precision(.fractionLength(0...1))))%")
-                    scoreTile("근육", Int(a.muscleScore.rounded()), "FFMI \(a.composition.ffmi.formatted(.number.precision(.fractionLength(1))))")
+                    scoreTile("체지방률", "\(a.composition.bodyFatPercent.formatted(.number.precision(.fractionLength(0...1))))", "%", score: Int(a.fatScore.rounded()))
+                    scoreTile("근육(FFMI)", a.composition.ffmi.formatted(.number.precision(.fractionLength(1))), nil, score: Int(a.muscleScore.rounded()))
                 }
             }
             .pgCard()
@@ -80,11 +86,12 @@ struct PhysicalLevelView: View {
         }
     }
 
-    private func scoreTile(_ title: String, _ score: Int, _ detail: String) -> some View {
+    /// The measurement itself large, its score small, so 17.7% never reads as "82".
+    private func scoreTile(_ title: String, _ value: String, _ unit: String?, score: Int) -> some View {
         VStack(spacing: 4) {
             Text(title).font(PGFont.label).muted()
-            PGNumber(value: "\(score)", unit: nil, size: 26)
-            Text(detail).font(.pg(size: 11)).muted()
+            PGNumber(value: value, unit: unit, size: 26)
+            Text("점수 \(score)").font(.pg(size: 11)).monospacedDigit().muted()
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -117,14 +124,18 @@ struct PhysicalLevelView: View {
 
     private var medalsCard: some View {
         let earned = Set(store.earnedPhysicalGrades)
+        // One row that scrolls sideways: nine big medals in a grid outweighed the score above them.
         return VStack(alignment: .leading, spacing: 10) {
-            Text("등급 메달").font(PGFont.section)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
-                ForEach(PhysicalGrade.allCases, id: \.self) { g in
-                    VStack(spacing: 4) {
-                        PhysicalMedalView(grade: g, earned: earned.contains(g)).frame(height: 84)
-                        Text(g.displayName).font(.pg(size: 11, weight: .bold))
-                        Text("\(g.minScore)점").font(.pg(size: 10)).muted()
+            PGSectionHeader(title: "등급 메달", detail: "\(earned.count) / \(PhysicalGrade.allCases.count)")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(PhysicalGrade.allCases, id: \.self) { g in
+                        VStack(spacing: 4) {
+                            PhysicalMedalView(grade: g, earned: earned.contains(g)).frame(height: 64)
+                            Text(g.displayName).font(.pg(size: 11, weight: .bold)).lineLimit(1).fixedSize()
+                            Text("\(g.minScore)점").font(.pg(size: 10)).muted()
+                        }
+                        .frame(minWidth: 52)
                     }
                 }
             }
@@ -139,7 +150,7 @@ struct PhysicalLevelView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(c.date.formatted(.ko.year().month().day())).font(.pg(size: 14, weight: .bold))
-                        MetaLine(["\(c.weightKg.formatted())kg", "\(c.bodyFatPercent.formatted())%", c.source.displayName])
+                        MetaLine([c.weightKg.kgText, "\(c.bodyFatPercent.formatted())%", c.source.displayName])
                     }
                     Spacer()
                     Text("\(PhysicalScorer.assess(c)?.score ?? 0)점").font(.pg(size: 14, weight: .bold)).monospacedDigit()

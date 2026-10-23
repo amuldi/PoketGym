@@ -19,7 +19,8 @@ private struct ExerciseRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.figureSides, height: 44)
+            MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.thumbnailSide, height: 44)
+                .frame(width: 32)
             VStack(alignment: .leading, spacing: 3) {
                 Text(exercise.displayName).font(.pg(size: 15, weight: .bold)).lineLimit(1)
                 Text(exercise.muscleSummary).font(.pg(size: 12)).opacity(0.6).lineLimit(1)
@@ -66,6 +67,8 @@ struct BodyPartChips: View {
             }
             .padding(.horizontal, PGMetric.screenPadding).padding(.vertical, 8)
         }
+        // The right edge fades so a cut-off chip reads as "more to the side", not as a mistake.
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
         .background(theme.bg)
     }
 }
@@ -88,7 +91,7 @@ struct ExerciseLibraryView: View {
         }
         .pgPlainList(theme)
         .safeAreaInset(edge: .top, spacing: 0) { BodyPartChips(selection: $part) }
-        .searchable(text: $query, prompt: "운동, 부위, 장비")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "운동, 부위, 장비")
         .navigationTitle("운동 라이브러리")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
@@ -151,7 +154,7 @@ struct ExercisePickerView: View {
             }
             .pgPlainList(theme)
             .safeAreaInset(edge: .top, spacing: 0) { BodyPartChips(selection: $part) }
-            .searchable(text: $query, prompt: "운동, 부위, 장비")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "운동, 부위, 장비")
             .navigationTitle("종목 선택")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(theme.bg, for: .navigationBar)

@@ -24,7 +24,7 @@ struct StickerCalendar: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(month.formatted(.dateTime.month(.wide).locale(Locale(identifier: "en_US"))).uppercased().prefix(3))
                     .font(PGFont.display(20))
-                Text(month.formatted(.ko.year())).font(.pg(size: 12, weight: .bold)).muted()
+                Text(String(calendar.component(.year, from: month))).font(.pg(size: 12, weight: .bold)).muted()
                 Spacer()
                 HStack(spacing: 18) {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }
@@ -107,19 +107,22 @@ private struct DayCell: View {
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
-            let shown = Array(stickers.prefix(3))
             ZStack(alignment: .topLeading) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, sticker in
-                    // Every sticker is fitted into a box inside the cell, whatever its shape.
-                    let box = shown.count == 1 ? CGSize(width: w - 8, height: 32) : CGSize(width: w * 0.58, height: 24)
-                    let origin = shown.count == 1 ? CGPoint(x: 4, y: 14) : Self.origins[index].scaled(w: w)
+                // One sticker per day keeps the month calm; the rest are counted, and the day sheet shows them all.
+                if let sticker = stickers.first {
                     Image(sticker.imageName).resizable().scaledToFit()
-                        .frame(width: box.width, height: box.height)
-                        .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
+                        .frame(width: w - 10, height: 30)
+                        .rotationEffect(.degrees(Self.tilt(day: day, index: 0)))
                         .shadow(color: .black.opacity(0.4), radius: 1.2, y: 1)
-                        .offset(x: origin.x, y: origin.y)
+                        .offset(x: 5, y: 15)
                 }
                 number.padding(.top, 1).padding(.leading, 2)
+                if stickers.count > 1 {
+                    Text("+\(stickers.count - 1)").font(.pg(size: 9, weight: .bold)).monospacedDigit()
+                        .padding(.horizontal, 3).frame(height: 13)
+                        .background(theme.cardColor.opacity(0.9), in: Capsule())
+                        .frame(width: w - 2, height: Self.height - 2, alignment: .bottomTrailing)
+                }
             }
         }
         .frame(height: Self.height)
@@ -137,15 +140,8 @@ private struct DayCell: View {
             .opacity(isFuture ? 0.4 : 1)
     }
 
-    /// Where the 2nd and 3rd stickers sit, as fractions of the cell width (x) and points (y).
-    private static let origins: [CGPoint] = [CGPoint(x: 0.04, y: 14), CGPoint(x: 0.38, y: 20), CGPoint(x: 0.16, y: 24)]
-
     static func tilt(day: Date, index: Int) -> Double {
         let d = Calendar.current.component(.day, from: day)
         return Double((d * 37 + index * 53) % 30) - 15
     }
-}
-
-private extension CGPoint {
-    func scaled(w: CGFloat) -> CGPoint { CGPoint(x: x * w, y: y) }
 }

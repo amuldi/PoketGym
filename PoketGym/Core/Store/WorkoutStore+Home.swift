@@ -58,13 +58,21 @@ extension WorkoutStore {
         sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
     }
 
-    /// Stickers earned on `day`, in the order they were earned, without repeats.
+    /// Stickers earned on `day`, in the order they were earned, without repeats. The month grid asks
+    /// for every day on every redraw, so all days are grouped once per data change.
     func stickers(on day: Date, calendar: Calendar = .current) -> [Sticker] {
-        var seen = Set<String>()
-        return sessions(on: day, calendar: calendar)
-            .flatMap { reviews[$0.id]?.stickerIDs ?? [] }
-            .filter { seen.insert($0).inserted }
-            .compactMap { StickerCatalog.byID[$0] }
+        let byDay: [Date: [Sticker]] = memoized("stickersByDay") {
+            var result: [Date: [Sticker]] = [:]
+            var seen: [Date: Set<String>] = [:]
+            for session in sessions.sorted(by: { $0.date < $1.date }) {
+                let key = calendar.startOfDay(for: session.date)
+                for id in reviews[session.id]?.stickerIDs ?? [] where seen[key, default: []].insert(id).inserted {
+                    if let sticker = StickerCatalog.byID[id] { result[key, default: []].append(sticker) }
+                }
+            }
+            return result
+        }
+        return byDay[calendar.startOfDay(for: day)] ?? []
     }
 
     /// Muscles trained today as intensities.
@@ -85,6 +93,10 @@ extension WorkoutStore {
 
     /// Stickers in the order they were earned, newest first, without repeats.
     func recentStickers(limit: Int) -> [Sticker] {
+        memoized("recentStickers.\(limit)") { computeRecentStickers(limit: limit) }
+    }
+
+    private func computeRecentStickers(limit: Int) -> [Sticker] {
         var seen = Set<String>()
         return reviews.values.sorted { $0.date > $1.date }
             .flatMap { $0.stickerIDs.reversed() }

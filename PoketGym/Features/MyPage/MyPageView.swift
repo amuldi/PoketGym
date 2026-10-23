@@ -34,6 +34,7 @@ struct MyPageView: View {
     }
 
     @State private var sharing = false
+    @AppStorage(StickerTitles.featuredKey) private var featuredID = ""
 
     var body: some View {
         NavigationStack(path: Binding(get: { navigator.myPath }, set: { navigator.myPath = $0 })) {
@@ -42,7 +43,7 @@ struct MyPageView: View {
                     if !store.sessions.isEmpty {
                         Button { sharing = true } label: { PGIconButtonLabel(systemName: "square.and.arrow.up") }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("공유 카드 만들기")
+                            .accessibilityLabel("지금까지의 기록 카드 만들기")
                             .accessibilityIdentifier("mypage.share")
                     }
                     NavigationLink(value: MyRoute.settings) { PGIconButtonLabel(systemName: "gearshape.fill") }
@@ -87,7 +88,7 @@ struct MyPageView: View {
         return HStack(spacing: 0) {
             stat("이번 달", "\(thisMonth.count)", "회")
             stat("총 운동", "\(store.sessions.count)", "회")
-            stat("누적 무게", (store.lifetimeTotalKg / 1000).formatted(.number.precision(.fractionLength(1))), "t")
+            stat("누적 무게", WeightUnit.current.big(store.lifetimeTotalKg).value, WeightUnit.current.big(store.lifetimeTotalKg).unit)
         }
         .pgCard()
         .accessibilityElement(children: .combine)
@@ -125,10 +126,9 @@ struct MyPageView: View {
                                 PGMeter(title: "\(next.displayName)까지", value: "\(next.minScore - a.score)점",
                                         fraction: (Double(a.score) - floor) / max(goal - floor, 1))
                             }
-                            PGMeter(title: "체지방", value: "\(a.composition.bodyFatPercent.formatted(.number.precision(.fractionLength(1))))%",
-                                    fraction: a.fatScore / 100, opacity: 0.7)
-                            PGMeter(title: "근육", value: "FFMI \(a.composition.ffmi.formatted(.number.precision(.fractionLength(1))))",
-                                    fraction: a.muscleScore / 100, opacity: 0.7)
+                            // The two measurements as plain numbers; a bar here only raised the question of what it measures.
+                            MetaLine(["체지방 \(a.composition.bodyFatPercent.formatted(.number.precision(.fractionLength(1))))%",
+                                      "FFMI \(a.composition.ffmi.formatted(.number.precision(.fractionLength(1))))"])
                         }
                     }
                 } else {
@@ -208,13 +208,15 @@ struct MyPageView: View {
                     if recent.isEmpty {
                         Image("Brand/silhouette").resizable().scaledToFit().frame(height: 58).opacity(0.18).frame(maxWidth: .infinity)
                     } else {
-                        HStack {
-                            ForEach(Array(recent.enumerated()), id: \.element.id) { index, sticker in
-                                StickerImage(sticker: sticker).frame(width: 62, height: 62)
-                                    .rotationEffect(.degrees([-8, 7, -4, 9][index % 4]))
-                                    .shadow(color: .black.opacity(0.4), radius: 2, y: 2)
-                                    .frame(maxWidth: .infinity)
+                        // Same-size tiles, so stickers of every shape line up.
+                        HStack(spacing: 8) {
+                            ForEach(recent) { sticker in
+                                StickerImage(sticker: sticker).padding(8)
+                                    .frame(maxWidth: .infinity).frame(height: 72)
+                                    .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+                                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
                             }
+                            ForEach(recent.count..<4, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 72) }
                         }
                     }
                 }
@@ -228,7 +230,9 @@ struct MyPageView: View {
                     if earned.isEmpty {
                         Text("스티커를 모으면 받아요").font(.pg(size: 12)).muted()
                     } else {
-                        ChipFlow(items: earned.suffix(3).reversed().map(\.name), highlight: earned.last?.name)
+                        let featured = StickerTitles.featured(id: featuredID, earned: earned)
+                        let others = earned.filter { $0.id != featured?.id }.suffix(2).reversed().map(\.name)
+                        ChipFlow(items: ([featured?.name].compactMap { $0 }) + others, highlight: featured?.name)
                     }
                     Spacer(minLength: 0)
                     Text("\(earned.count) / \(StickerTitles.all().count)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()

@@ -13,6 +13,8 @@ protocol WorkoutRepository {
     /// Atomically clears the in-progress workout and stores `session` (nil = just discard).
     func completeActiveWorkout(with session: WorkoutSession?) throws
     func deleteSession(id: UUID) throws
+    /// Inserts or replaces one completed session (used when restoring a backup).
+    func saveCompletedSession(_ session: WorkoutSession) throws
 
     /// Post-workout reviews (check-in + stickers). Deleting a session also deletes its review.
     func loadReviews() throws -> [SessionReview]

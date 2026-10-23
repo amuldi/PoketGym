@@ -31,6 +31,13 @@ struct MuscleFigure: View {
         }
     }
 
+    /// The one side that shows more of the worked muscles, for small thumbnails in lists where two
+    /// bodies side by side would only add noise.
+    static func mainSide(_ levels: [Muscle: MuscleIntensity]) -> [Side] {
+        func score(_ muscles: [Muscle]) -> Double { muscles.reduce(0) { $0 + opacity(levels[$1] ?? .none) } }
+        return score(backMuscles) > score(frontMuscles) ? [.back] : [.front]
+    }
+
     /// Opacity of the tint per intensity.
     static func opacity(_ level: MuscleIntensity) -> Double {
         switch level {
@@ -90,6 +97,9 @@ extension Exercise {
         MuscleFigure.sides(showing: contributions.map(\.muscle))
     }
 
+    /// One side for list thumbnails: the side where this exercise works hardest.
+    var thumbnailSide: [MuscleFigure.Side] { MuscleFigure.mainSide(thumbnailLevels) }
+
     /// Muscles this exercise works as intensities, for thumbnails: strongest contribution is high.
     var thumbnailLevels: [Muscle: MuscleIntensity] {
         let top = contributions.map(\.weight).max() ?? 0
@@ -98,30 +108,5 @@ extension Exercise {
             let ratio = c.weight / top
             return (c.muscle, ratio > 2.0 / 3 ? MuscleIntensity.high : ratio > 1.0 / 3 ? .moderate : .low)
         }, uniquingKeysWith: { max($0, $1) })
-    }
-}
-
-/// Logo silhouette that fills from the bottom as `progress` goes from 0 to 1.
-struct SilhouetteFill: View {
-    @Environment(\.theme) private var theme
-    let progress: Double
-    var onCard = false
-
-    var body: some View {
-        let shape = Image("Brand/silhouette").resizable().scaledToFit()
-        shape.foregroundStyle(.primary.opacity(0.18))
-            .hidden()
-            .overlay {
-                GeometryReader { proxy in
-                    ZStack(alignment: .bottom) {
-                        Rectangle().fill(.primary.opacity(0.18))
-                        Rectangle().fill(onCard ? theme.cardBar : theme.bgBar)
-                            .frame(height: proxy.size.height * min(max(progress, 0), 1))
-                    }
-                }
-                .mask { shape }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityValue("\(Int(min(max(progress, 0), 1) * 100))퍼센트")
     }
 }

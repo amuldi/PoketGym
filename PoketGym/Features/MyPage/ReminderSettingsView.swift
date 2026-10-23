@@ -7,6 +7,7 @@ struct ReminderSettingsView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage("reminderEnabled") private var enabled = false
     @AppStorage("reminderMinutes") private var minutes = 19 * 60
+    @AppStorage(RestAlerts.enabledKey) private var restAlert = true
     let store: WorkoutStore
     @State private var denied = false
 
@@ -35,6 +36,20 @@ struct ReminderSettingsView: View {
                     DatePicker("시간", selection: time, displayedComponents: .hourAndMinute)
                         .font(.pg(size: 14)).frame(minHeight: 44)
                 }
+            }
+            .pgCard(padding: 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: Binding(get: { restAlert }, set: { on in
+                    restAlert = on
+                    // Turning it on is the moment to ask for sound and banners.
+                    if on { Task { denied = !((try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false) } }
+                })) {
+                    Text("휴식 끝 알림").font(.pg(size: 14))
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("reminder.rest")
+                Text("앱을 나가 있어도 휴식이 끝나면 알려 드려요. 잠금 화면에는 남은 시간이 보여요.").font(.pg(size: 11)).muted()
+                    .padding(.bottom, 4)
             }
             .pgCard(padding: 12)
             if enabled {

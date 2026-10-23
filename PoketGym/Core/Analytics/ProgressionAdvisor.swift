@@ -32,7 +32,7 @@ struct ProgressionSuggestion: Sendable, Equatable, Identifiable {
         }
     }
 
-    static func kg(_ value: Double) -> String { "\(value.formatted(.number.precision(.fractionLength(0...1))))kg" }
+    static func kg(_ value: Double) -> String { value.kgText }
 }
 
 /// Double progression from the latest session that included the exercise:
@@ -51,16 +51,21 @@ struct ProgressionAdvisor: Sendable {
     /// `targetReps`: the routine's reps for the exercise, if it has one.
     func suggestion(for exerciseID: String, sessions: [WorkoutSession], reviews: [UUID: SessionReview],
                     targetReps: Int? = nil) -> ProgressionSuggestion? {
-        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID } }).max(by: { $0.date < $1.date })
+        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID && !$0.isWarmup } }).max(by: { $0.date < $1.date })
         else { return nil }
-        let sets = last.sets.filter { $0.exerciseID == exerciseID }
+        let sets = last.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup }
         guard let top = sets.map(\.weight).max() else { return nil }
         let working = sets.filter { $0.weight == top }
         let target = targetReps ?? working.first?.reps ?? 0
         guard target > 0 else { return nil }
         let reached = working.allSatisfy { $0.reps >= target }
-        let effort = reviews[last.id]?.survey?.effort
         let exercise = exercises[exerciseID]
+        // RPE on the working sets says more about this exercise than the whole session's effort,
+        // so when it was given it decides: 9.5 or more is treated like "매우 힘들었어요".
+        if let rpe = working.compactMap(\.rpe).max() {
+            return rpeSuggestion(exerciseID: exerciseID, exercise: exercise, top: top, target: target, reached: reached, rpe: rpe)
+        }
+        let effort = reviews[last.id]?.survey?.effort
 
         if exercise?.isBodyweight == true, top == 0 {
             guard reached, (effort ?? 3) <= 3 else {
@@ -85,6 +90,21 @@ struct ProgressionAdvisor: Sendable {
         var seen = Set<String>()
         let ids = session.sets.map(\.exerciseID).filter { seen.insert($0).inserted }
         return ids.compactMap { suggestion(for: $0, sessions: sessions, reviews: reviews) }
+    }
+
+    private func rpeSuggestion(exerciseID: String, exercise: Exercise?, top: Double, target: Int, reached: Bool, rpe: Double) -> ProgressionSuggestion {
+        let rpeText = rpe.formatted(.number.precision(.fractionLength(0...1)))
+        let bodyweight = exercise?.isBodyweight == true && top == 0
+        guard reached, rpe < 9.5 else {
+            let reason = reached ? "지난번 RPE \(rpeText)로 한계에 가까웠어요" : "지난번 \(target)회를 다 못 채운 세트가 있었어요"
+            return ProgressionSuggestion(exerciseID: exerciseID, kind: .hold, weight: top, reps: target, lastWeight: top, reason: reason)
+        }
+        let reason = "지난번 \(target)회를 RPE \(rpeText)로 채웠어요"
+        if bodyweight {
+            return ProgressionSuggestion(exerciseID: exerciseID, kind: .moreReps, weight: 0, reps: target + 1, lastWeight: 0, reason: reason)
+        }
+        let step = Self.isLowerBody(exercise) ? Self.lowerStepKg : Self.upperStepKg
+        return ProgressionSuggestion(exerciseID: exerciseID, kind: .increase, weight: top + step, reps: target, lastWeight: top, reason: reason)
     }
 
     static func isLowerBody(_ exercise: Exercise?) -> Bool {

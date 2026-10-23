@@ -151,6 +151,6 @@ final class PhysicalStoreTests: XCTestCase {
         try store.addSet(exerciseID: "leg_press", weight: 200, reps: 60)
         try store.finishWorkout()
         XCTAssertEqual(store.bestWeekTotalKg, 12_000)
-        XCTAssertTrue(store.earnedTitles.contains { $0.name == "10톤의 사나이" })
+        XCTAssertTrue(store.earnedTitles.contains { $0.name == "주간 10톤" })
     }
 }

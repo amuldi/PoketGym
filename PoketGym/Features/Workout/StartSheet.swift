@@ -23,17 +23,9 @@ struct StartSheet: View {
                         }
                         .pgCard(padding: 10)
                         .accessibilityIdentifier("start.routines")
-                        Button("빈 운동") { start(nil) }
+                        Button("빈 운동으로 시작") { start(nil) }
                             .buttonStyle(PGButtonStyle(kind: .secondary))
                             .accessibilityIdentifier("start.empty")
-                        NavigationLink {
-                            ExerciseLibraryView(exercises: store.exercises)
-                        } label: {
-                            HStack { Text("운동 라이브러리"); Spacer(); PGChevron() }
-                                .font(.pg(size: 14, weight: .semibold))
-                                .padding(.horizontal, 6).frame(minHeight: 44)
-                        }
-                        .accessibilityIdentifier("start.library")
                         if let errorMessage { Text(errorMessage).font(PGFont.caption).foregroundStyle(.red) }
                     }
                     .padding(PGMetric.screenPadding)
@@ -51,15 +43,21 @@ struct StartSheet: View {
         return [today] + store.routines.filter { $0.id != today.id }
     }
 
+    /// Every row does the same thing (starts that routine), so every row ends the same way.
     private func row(_ routine: Routine, isToday: Bool) -> some View {
-        HStack(spacing: 12) {
-            MuscleFigure(levels: store.muscleLevels(for: routine), sides: [.front], height: 48)
+        let levels = store.muscleLevels(for: routine)
+        let first = routine.exerciseIDs.first.flatMap { store.exercise(id: $0)?.displayName }
+        return HStack(spacing: 12) {
+            MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text(routine.name).font(.pg(size: 15, weight: .bold))
-                MetaLine(["\(routine.exerciseIDs.count)종목"])
+                HStack(spacing: 6) {
+                    Text(routine.name).font(.pg(size: 15, weight: .bold))
+                    if isToday { PGPill(title: "오늘") }
+                }
+                MetaLine(["\(routine.exerciseIDs.count)종목"] + (first.map { ["\($0)부터"] } ?? []))
             }
             Spacer()
-            if isToday { PGPill(title: "시작") } else { PGChevron() }
+            Image(systemName: "play.fill").font(.pg(size: 13, weight: .bold)).opacity(0.6)
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())

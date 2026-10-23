@@ -1,22 +1,22 @@
 import SwiftUI
 
-/// Analysis tab in three pages: today (readiness, recovery), training (volume, balance), body (muscle map, condition).
+/// Analysis tab in three pages: today (readiness, what to do, health signals), training (volume,
+/// balance), body (recovery map, muscle map, condition).
 struct InsightsView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @Environment(AppNavigator.self) private var navigator
 
-    enum Page: Hashable { case today, training, health, body }
+    enum Page: Hashable { case today, training, body }
 
     var body: some View {
         NavigationStack {
             PGScreen(title: "INSIGHT") {
-                PGSegment(options: [(.today, "오늘"), (.training, "훈련"), (.health, "건강"), (.body, "몸")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
+                PGSegment(options: [(.today, "오늘"), (.training, "훈련"), (.body, "몸")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
                     .accessibilityIdentifier("insight.segment")
                 switch navigator.insightPage {
                 case .today: TodayPage(store: store)
                 case .training: TrainingPage(store: store)
-                case .health: HealthPage(store: store)
                 case .body: BodyPage(store: store)
                 }
                 Text("추정치이며 의학적 조언이 아닙니다").font(.pg(size: 11)).muted()
@@ -31,103 +31,44 @@ struct InsightsView: View {
 
 // MARK: - Today
 
+/// Today answers one question: how hard to go. Readiness and its signals, the routine that fits,
+/// one line about recovery (the full map lives on the body page), and the week of health data.
 private struct TodayPage: View {
     let store: WorkoutStore
-
-    /// Newest survey answer set, if any.
-    private var latestSurvey: ConditionSurvey? {
-        store.reviews.values.filter { $0.survey != nil }.max { $0.date < $1.date }?.survey
-    }
+    @Environment(AppNavigator.self) private var navigator
 
     var body: some View {
         ReadinessCard(store: store)
         TodayAdviceCard(store: store)
-        recoveryCard
-        weekTiles
+        recoveryLine
+        HealthPage(store: store)
     }
 
-    private var readinessCard: some View {
-        HStack(spacing: 14) {
-            if let survey = latestSurvey {
-                Text("\(Int(survey.readiness.rounded()))").font(PGFont.display(54)).monospacedDigit()
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("준비도").font(PGFont.label).muted()
-                    Text(Self.sentence(survey.readiness)).font(PGFont.bodyBold)
-                    MetaLine(["수면 \(survey.sleepLabel)", "피로 \(survey.fatigueLabel)"])
-                }
-            } else {
-                Image("Brand/silhouette").resizable().scaledToFit().frame(height: 54).opacity(0.2)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("준비도").font(PGFont.label).muted()
-                    Text("운동 후 설문에 답하면 보여요").font(PGFont.bodyBold)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .pgCard()
-        .accessibilityElement(children: .combine)
-    }
-
-    static func sentence(_ readiness: Double) -> String {
-        if readiness >= ConditionAnalyzer.goodReadiness { return "무게를 올려도 좋은 날" }
-        if readiness < ConditionAnalyzer.lowReadiness { return "오늘은 가볍게" }
-        return "평소대로 해요"
-    }
-
+    /// The recovering muscles in one line, with the way to the full map.
     @ViewBuilder
-    private var recoveryCard: some View {
+    private var recoveryLine: some View {
         let recovering = RecoveryEstimator().estimate(sessions: store.sessions, now: .now)
             .filter { $0.status == .fatigued || $0.status == .recovering }
             .sorted { $0.readiness < $1.readiness }
-        VStack(alignment: .leading, spacing: 8) {
-            Text("회복 중").font(PGFont.section)
-            if recovering.isEmpty {
-                Text("모든 부위가 회복됐어요").font(PGFont.bodyBold).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            } else {
-                HStack(spacing: 14) {
-                    MuscleFigure(levels: Dictionary(uniqueKeysWithValues: recovering.map { ($0.muscle, $0.status.mapIntensity) }),
-                                 height: 118,
-                                 colors: Dictionary(uniqueKeysWithValues: recovering.map { ($0.muscle, Color(hex: $0.status.hex)) }))
-                    VStack(spacing: 10) {
-                        ForEach(recovering.prefix(4)) { r in
-                            VStack(spacing: 5) {
-                                HStack {
-                                    Text(r.muscle.displayName).font(.pg(size: 12, weight: .bold)).lineLimit(1)
-                                    Spacer(minLength: 6)
-                                    Text(RecoveryMapCard.percent(r.readiness)).font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
-                                }
-                                PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
+        Button { navigator.insightPage = .body } label: {
+            HStack(spacing: 8) {
+                Circle().fill(Color(hex: recovering.first?.status.hex ?? RecoveryStatus.recovered.hex)).frame(width: 8, height: 8)
+                if let lowest = recovering.first {
+                    Text("\(recovering.prefix(3).map(\.muscle.displayName).joined(separator: ", "))\(recovering.count > 3 ? " 외" : "") 회복 중")
+                        .font(.pg(size: 13, weight: .bold)).lineLimit(1)
+                    Text(RecoveryMapCard.percent(lowest.readiness)).font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
+                } else {
+                    Text("모든 부위가 회복됐어요").font(.pg(size: 13, weight: .bold))
                 }
+                Spacer(minLength: 6)
+                Text("몸에서 보기").font(.pg(size: 12, weight: .semibold)).muted()
+                PGChevron()
             }
+            .pgCard(padding: 14)
         }
-        .pgCard()
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("insight.recoveryLine")
     }
-
-    private var weekTiles: some View {
-        let summary = HomeSummary(sessions: store.sessions)
-        return HStack(spacing: 8) {
-            tile("운동", "\(summary.weekSessionCount)", "회")
-            tile("세트", "\(summary.weekSetCount)", nil)
-            tile("볼륨", (summary.weekVolume / 1000).formatted(.number.precision(.fractionLength(1))), "t")
-        }
-    }
-
-    private func tile(_ title: String, _ value: String, _ unit: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(PGFont.label).muted()
-            PGNumber(value: value, unit: unit, size: 22)
-        }
-        .pgCard(padding: 12)
-    }
-}
-
-private extension ConditionSurvey {
-    var sleepLabel: String { ["4시간 미만", "4~5시간", "5~6시간", "6~7시간", "7시간 이상"][sleep - 1] }
-    var fatigueLabel: String { fatigue <= 2 ? "낮음" : fatigue == 3 ? "보통" : "높음" }
 }
 
 // MARK: - Training
@@ -171,22 +112,31 @@ private struct TrainingPage: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("최근 7일 볼륨").font(PGFont.section)
-                    PGNumber(value: (total / 1000).formatted(.number.precision(.fractionLength(1))), unit: "t", size: 28)
+                    let big = WeightUnit.current.big(total)
+                    PGNumber(value: big.value, unit: big.unit, size: 28)
                 }
                 Spacer()
-                if lastWeekVolume > 0 {
-                    Text("직전 7일 대비 \(InsightsView.signedPercent(total / lastWeekVolume - 1))")
+                if lastWeekVolume > 0, total > 0 {
+                    let change = total / lastWeekVolume - 1
+                    Text(abs(change) < 0.005 ? "직전 7일과 비슷해요" : "직전 7일 대비 \(InsightsView.signedPercent(change))")
                         .font(.pg(size: 11, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 5)
                         .background(.primary.opacity(0.12), in: Capsule())
                 }
             }
             HStack(alignment: .bottom, spacing: 7) {
                 ForEach(0..<7, id: \.self) { i in
+                    // Today stands out only once it has a workout; the biggest day shows its value too.
+                    let lit = i == today && days[i] > 0
                     VStack(spacing: 4) {
                         Spacer(minLength: 0)
+                        if days[i] > 0, lit || days[i] == days.max() {
+                            Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
+                                .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
+                                .opacity(lit ? 1 : 0.6)
+                        }
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(i == today ? theme.cardBar : Color.primary.opacity(0.22))
-                            .frame(height: max(92 * days[i] / top, 5))
+                            .fill(lit ? theme.cardBar : Color.primary.opacity(0.22))
+                            .frame(height: max(80 * days[i] / top, 5))
                         Text(["일", "월", "화", "수", "목", "금", "토"][calendar.component(.weekday, from: dayVolumes[i].date) - 1]).font(.pg(size: 10, weight: .bold)).opacity(i == today ? 1 : 0.6)
                     }
                     .frame(maxWidth: .infinity)

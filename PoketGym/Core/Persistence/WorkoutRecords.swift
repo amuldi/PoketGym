@@ -35,6 +35,9 @@ final class SetRecord {
     var date: Date
     /// Position within the session (relationship order is not guaranteed).
     var order: Int
+    /// Added later; stores saved before default to a working set without RPE.
+    var isWarmup: Bool = false
+    var rpe: Double?
     var session: SessionRecord?
 
     init(id: UUID, exerciseID: String, weight: Double, reps: Int, date: Date, order: Int) {
@@ -56,6 +59,8 @@ final class RoutineRecord {
     /// Target sets and reps, parallel to `exerciseIDs`. Empty in routines saved before targets existed.
     var setCounts: [Int] = []
     var repCounts: [Int] = []
+    /// Target weights in kg, parallel to `exerciseIDs`; -1 = none. Empty before targets had weights.
+    var targetWeights: [Double] = []
 
     init(id: UUID, name: String, exerciseIDs: [String], sortIndex: Int, setCounts: [Int] = [], repCounts: [Int] = []) {
         self.id = id

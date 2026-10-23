@@ -38,19 +38,70 @@ struct ReadinessCard: View {
                 .frame(width: 94, height: 94)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(score.value == nil ? "데이터를 모으는 중" : score.label).font(PGFont.title)
-                    Text(score.parts.isEmpty ? "설문에 답하거나 건강 앱을 연결하세요" : "\(score.parts.count)가지 신호를 합쳤어요")
+                    Text(score.parts.isEmpty ? "설문에 답하거나 건강 앱을 연결하세요" : Self.reason(score.parts))
                         .font(.pg(size: 12)).muted()
                 }
                 Spacer(minLength: 0)
             }
             if !score.parts.isEmpty {
-                VStack(spacing: 9) {
-                    ForEach(score.parts) { part in PGMeter(title: part.title, value: part.detail, fraction: part.score / 100) }
+                // Each signal as value and verdict on one line, so what is good or bad reads without bars.
+                VStack(spacing: 0) {
+                    ForEach(score.parts) { part in
+                        HStack(spacing: 10) {
+                            Text(part.title).font(.pg(size: 13))
+                            Spacer(minLength: 8)
+                            Text(part.id == "survey" ? Self.verdict(part.score, part.id).word : part.detail)
+                                .font(.pg(size: 13, weight: .bold)).monospacedDigit()
+                            Text(part.id == "survey" ? "설문" : Self.verdict(part.score, part.id).word)
+                                .font(.pg(size: 11, weight: .bold))
+                                .foregroundStyle(part.id == "survey" ? AnyShapeStyle(.primary.opacity(0.5)) : AnyShapeStyle(Self.verdict(part.score, part.id).color))
+                                .frame(width: 34, alignment: .trailing)
+                        }
+                        .frame(minHeight: 34)
+                        .overlay(alignment: .top) { if part.id != score.parts.first?.id { Divider().overlay(.primary.opacity(0.1)) } }
+                    }
                 }
             }
         }
         .pgCard()
         .accessibilityElement(children: .combine)
+    }
+
+    static func verdict(_ score: Double, _ id: String = "") -> (word: String, color: Color) {
+        // Muscle recovery under 85% means something is still recovering (the line below says so),
+        // so it is never called 좋음.
+        let good = id == "muscle" ? 85.0 : 70.0
+        if score >= good { return ("좋음", Color(hex: 0x42BE65)) }
+        if score >= 40 { return ("보통", .primary.opacity(0.5)) }
+        return ("낮음", PGBlockBar.coral)
+    }
+
+    /// Why the score is what it is, from the signals that move it most: "수면과 HRV가 좋아요".
+    static func reason(_ parts: [ReadinessScore.Part]) -> String {
+        let good = parts.filter { $0.score >= 70 }.sorted { $0.score > $1.score }.prefix(2).map(\.title)
+        let low = parts.filter { $0.score < 40 }.sorted { $0.score < $1.score }.prefix(2).map(\.title)
+        if !low.isEmpty { return "\(Korean.and(low))\(Korean.subject(low.last ?? "")) 평소보다 낮아요" }
+        if !good.isEmpty { return "\(Korean.and(good))\(Korean.subject(good.last ?? "")) 좋아요" }
+        return "신호가 모두 평소 수준이에요"
+    }
+}
+
+/// Small helpers for Korean particles, which depend on whether the last syllable ends in a consonant.
+enum Korean {
+    static func hasFinalConsonant(_ word: String) -> Bool {
+        guard let scalar = word.unicodeScalars.last else { return false }
+        if (0xAC00...0xD7A3).contains(scalar.value) { return (scalar.value - 0xAC00) % 28 != 0 }
+        // Latin letters and digits: read as Korean speakers say them (HRV "에이치알브이" ends in a vowel).
+        return "LMNRlmnr013678".contains(Character(scalar))
+    }
+
+    /// 이 / 가
+    static func subject(_ word: String) -> String { hasFinalConsonant(word) ? "이" : "가" }
+
+    /// "수면과 HRV", "심박과 수면"
+    static func and(_ words: [String]) -> String {
+        guard words.count > 1, let first = words.first else { return words.first ?? "" }
+        return first + (hasFinalConsonant(first) ? "과 " : "와 ") + words.dropFirst().joined(separator: ", ")
     }
 }
 
@@ -67,7 +118,8 @@ struct TodayAdviceCard: View {
         }.sorted { $0.1 < $1.1 }
         if let (routine, overlap) = ranked.first {
             HStack(spacing: 12) {
-                MuscleFigure(levels: store.muscleLevels(for: routine), height: 64)
+                let levels = store.muscleLevels(for: routine)
+                MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("오늘 추천").font(PGFont.label).muted()
                     Text(routine.name).font(PGFont.title)
@@ -92,12 +144,14 @@ struct WeeklyTrendCard: View {
     private var weeks: [Week] {
         let calendar = Calendar.current
         let thisWeek = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        return (0..<8).reversed().compactMap { back in
+        let all: [Week] = (0..<8).reversed().compactMap { back in
             guard let start = calendar.date(byAdding: .weekOfYear, value: -back, to: thisWeek),
                   let end = calendar.date(byAdding: .day, value: 7, to: start) else { return nil }
             let kg = store.sessions.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.volume }
             return Week(start: start, tons: kg / 1000)
         }
+        // The axis starts at the first week with a workout, not with empty slots.
+        return Array(all.drop { $0.tons == 0 && $0.id != all.last?.id })
     }
 
     var body: some View {
@@ -128,13 +182,14 @@ struct TopLiftsCard: View {
     let store: WorkoutStore
 
     var body: some View {
-        let analyzer = PersonalRecordAnalyzer(exercises: Dictionary(uniqueKeysWithValues: store.exercises.map { ($0.id, $0) }),
-                                              bodyweightKg: store.bodyCompositions.first?.weightKg)
-        let records = analyzer.records(for: store.sessions)
-        let top = records.compactMap { id, record in record.bestE1RM.map { (id, $0.value) } }.sorted { $0.1 > $1.1 }.prefix(4)
+        let records = store.personalRecords
+        let all = records.compactMap { id, record in record.bestE1RM.map { (id, $0.value) } }.sorted { $0.1 > $1.1 }
+        // Barbell lifts compare with each other; a leg press 1RM on top of them says little.
+        let barbell = all.filter { store.exercise(id: $0.0)?.equipment == "barbell" }
+        let top = (barbell.isEmpty ? all : barbell).prefix(4)
         if !top.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("종목별 최고 추정 1RM").font(PGFont.section)
+                Text(barbell.isEmpty ? "종목별 최고 추정 1RM" : "바벨 종목 추정 1RM").font(PGFont.section)
                 let maxValue = top.first?.1 ?? 1
                 ForEach(Array(top), id: \.0) { id, value in
                     PGMeter(title: store.exercise(id: id)?.displayName ?? id, value: value.kgText, fraction: value / maxValue)
@@ -198,6 +253,7 @@ struct HealthPage: View {
             .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: Date.FormatStyle().weekday(.narrow).locale(Locale(identifier: "ko_KR")), centered: true) } }
             .chartYAxis { AxisMarks(position: .leading, values: [0, 4, 8]) { _ in AxisGridLine().foregroundStyle(.primary.opacity(0.1)); AxisValueLabel() } }
             .frame(height: 130)
+            Text("점선은 7시간, 그보다 짧은 날은 흐리게 표시해요").font(.pg(size: 11)).muted()
         }
         .pgCard()
     }
@@ -216,6 +272,7 @@ struct HealthPage: View {
             }
             .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: .automatic(includesZero: false))
             .frame(height: 38)
+            Text("최근 7일").font(.pg(size: 10)).muted()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .pgCard(padding: 12)
@@ -238,7 +295,7 @@ struct HealthPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("수면과 운동").font(PGFont.section)
                     Text("데이터를 모으는 중").font(PGFont.bodyBold)
-                    Text("운동 \(pairs.count)회 · \(minPairs)회가 되면 수면과 운동량의 관계를 보여 드려요")
+                    Text("운동을 \(max(minPairs - pairs.count, 1))번 더 하면 수면과 운동량의 관계를 보여 드려요")
                         .font(.pg(size: 12)).muted()
                 }
                 .pgCard()
@@ -274,7 +331,7 @@ struct BodyTrendCard: View {
                     Text(latest.date.formatted(.ko.month().day())).font(.pg(size: 11)).muted()
                 }
                 HStack(spacing: 18) {
-                    PGNumber(value: latest.weightKg.formatted(.number.precision(.fractionLength(1))), unit: "kg", size: 24)
+                    PGNumber(value: latest.weightKg.weightNumber, unit: WeightUnit.current.symbol, size: 24)
                     PGNumber(value: latest.bodyFatPercent.formatted(.number.precision(.fractionLength(1))), unit: "% 체지방", size: 24)
                 }
                 if entries.count >= 2 {
@@ -312,8 +369,9 @@ struct RecoveryMapCard: View {
                              height: 170,
                              colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
                     .frame(maxWidth: .infinity)
+                // Only the states that are on the figure get a legend entry.
                 HStack(spacing: 14) {
-                    ForEach([RecoveryStatus.fatigued, .recovering, .recovered], id: \.self) { status in
+                    ForEach([RecoveryStatus.fatigued, .recovering, .recovered].filter { s in summary.trained.contains { $0.status == s } }, id: \.self) { status in
                         HStack(spacing: 5) {
                             Circle().fill(Color(hex: status.hex)).frame(width: 9, height: 9)
                             Text(status.displayName).font(.pg(size: 11, weight: .bold))
@@ -321,14 +379,17 @@ struct RecoveryMapCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                VStack(spacing: 9) {
-                    ForEach(summary.trained) { r in
-                        HStack(spacing: 10) {
-                            Text(r.muscle.displayName).font(.pg(size: 12, weight: .bold)).lineLimit(1)
-                                .frame(width: 58, alignment: .leading)
-                            PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
-                            Text(Self.percent(r.readiness)).font(.pg(size: 12, weight: .bold)).monospacedDigit()
-                                .frame(width: 38, alignment: .trailing)
+                // Muscles trained together recover together; one row per shared value instead of
+                // the same 63% five times.
+                VStack(spacing: 12) {
+                    ForEach(Self.groups(summary.trained), id: \.label) { group in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(group.names).font(.pg(size: 12, weight: .bold)).lineLimit(2)
+                                Spacer(minLength: 8)
+                                Text(group.label).font(.pg(size: 12, weight: .bold)).monospacedDigit()
+                            }
+                            PGBlockBar(fraction: group.readiness, color: Color(hex: group.status.hex))
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -340,4 +401,21 @@ struct RecoveryMapCard: View {
     }
 
     static func percent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded()))%" }
+
+    struct Group { let names: String; let label: String; let readiness: Double; let status: RecoveryStatus }
+
+    /// Trained muscles grouped by the percentage shown, in the order they come (most tired first).
+    static func groups(_ trained: [MuscleRecovery]) -> [Group] {
+        var order: [String] = []
+        var members: [String: [MuscleRecovery]] = [:]
+        for r in trained {
+            let label = percent(r.readiness)
+            if members[label] == nil { order.append(label) }
+            members[label, default: []].append(r)
+        }
+        return order.compactMap { label in
+            guard let rs = members[label], let first = rs.first else { return nil }
+            return Group(names: rs.map(\.muscle.displayName).joined(separator: ", "), label: label, readiness: first.readiness, status: first.status)
+        }
+    }
 }

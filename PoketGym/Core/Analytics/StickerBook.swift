@@ -87,13 +87,19 @@ struct StickerBook: Sendable {
         Self.tiersKg.filter { band.contains(tier: $0) && $0 <= valueKg && byTier[$0] != nil }
     }
 
-    /// Random unowned sticker from every eligible tier of `band`; a duplicate from the highest
-    /// eligible tier once all of them are owned. Nil when nothing in the band is reachable.
+    /// Above this many, "N마리만큼" stops reading as a comparison.
+    static let readableCount = 20.0
+
+    /// Random unowned sticker from the eligible tiers of `band`, preferring ones the weight equals
+    /// 20 or fewer of ("콤프소그나투스 36마리" says little); a duplicate from the highest eligible
+    /// tier once all of them are owned. Nil when nothing in the band is reachable.
     func award<R: RandomNumberGenerator>(_ band: Band, valueKg: Double, owned: Set<String>, using rng: inout R) -> StickerAward? {
         let tiers = eligibleTiers(band, upTo: valueKg)
         guard let top = tiers.last else { return nil }
         let fresh = tiers.flatMap { byTier[$0] ?? [] }.filter { !owned.contains($0.id) }
-        guard let sticker = (fresh.isEmpty ? byTier[top] ?? [] : fresh).randomElement(using: &rng) else { return nil }
+        let readable = fresh.filter { $0.kg * Self.readableCount >= valueKg }
+        let pool = !readable.isEmpty ? readable : (fresh.isEmpty ? byTier[top] ?? [] : fresh)
+        guard let sticker = pool.randomElement(using: &rng) else { return nil }
         return StickerAward(sticker: sticker, tierKg: Self.tier(forKg: sticker.kg), totalKg: valueKg, band: band, isNew: !fresh.isEmpty)
     }
 

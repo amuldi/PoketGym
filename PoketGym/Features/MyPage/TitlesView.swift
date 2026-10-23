@@ -5,6 +5,7 @@ struct TitlesView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var showLocked = true
+    @AppStorage(StickerTitles.featuredKey) private var featuredID = ""
 
     var body: some View {
         let titles = StickerTitles.all()
@@ -21,12 +22,34 @@ struct TitlesView: View {
             }
             .padding(.top, 4)
             VStack(alignment: .leading, spacing: 10) {
-                Text("받은 칭호").font(PGFont.section)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("받은 칭호").font(PGFont.section)
+                    Spacer()
+                    if !earnedIDs.isEmpty { Text("눌러서 대표 칭호로").font(.pg(size: 11)).muted() }
+                }
                 if earnedIDs.isEmpty {
                     Text("스티커를 모으면 칭호를 받아요").font(PGFont.bodyBold)
                 } else {
-                    let names = titles.filter { earnedIDs.contains($0.id) }.map(\.name)
-                    ChipFlow(items: names, highlight: names.last)
+                    let featured = StickerTitles.featured(id: featuredID, earned: store.earnedTitles)
+                    FlowLayout(spacing: 6) {
+                        ForEach(titles.filter { earnedIDs.contains($0.id) }) { title in
+                            let on = title.id == featured?.id
+                            Button { featuredID = title.id } label: {
+                                HStack(spacing: 4) {
+                                    if on { Text("대표").font(.pg(size: 10, weight: .black)).opacity(0.7) }
+                                    Text(title.name).font(.pg(size: 11.5, weight: .bold)).lineLimit(1)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .foregroundStyle(on ? theme.onAccent : theme.cardText)
+                                .background(on ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(.primary.opacity(0.12)), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .sensoryFeedback(.selection, trigger: on)
+                            .accessibilityLabel(on ? "\(title.name), 대표 칭호" : title.name)
+                            .accessibilityHint(on ? "" : "눌러서 대표 칭호로 정하기")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .pgCard()
@@ -56,6 +79,7 @@ struct TitlesView: View {
                         }
                         .padding(.horizontal, 6).frame(minHeight: 44)
                     }
+                    .padding(.bottom, showLocked ? -16 : 0)
                     if showLocked {
                         VStack(spacing: 0) {
                             ForEach(Array(locked.dropFirst(3)), id: \.0.id) { title, _ in

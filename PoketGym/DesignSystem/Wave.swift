@@ -1,4 +1,3 @@
-import CoreMotion
 import SwiftUI
 
 // The wave set: progress fills like water. Every piece stops moving when Reduce Motion is on.
@@ -94,59 +93,6 @@ private struct RippleEdge: Shape {
         path.closeSubpath()
         return path
     }
-}
-
-/// The logo silhouette filled with water up to `progress`; the surface sways and tilts with the phone.
-struct LiquidSilhouette: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let progress: Double
-    var onCard = false
-    @State private var tilt = MotionTilt()
-
-    var body: some View {
-        let shape = Image("Brand/silhouette").resizable().scaledToFit()
-        shape.hidden()
-            .overlay {
-                TimelineView(.animation(paused: reduceMotion)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    ZStack {
-                        Rectangle().fill(.primary.opacity(0.16))
-                        WaveShape(level: progress, phase: reduceMotion ? 0 : t * 2.4, amplitude: 2.5, wavelength: 26,
-                                  tilt: reduceMotion ? 0 : tilt.angle * 0.6)
-                            .fill((onCard ? theme.cardBar : theme.bgBar).opacity(0.55))
-                        WaveShape(level: progress, phase: reduceMotion ? 0 : t * 3.1 + 1.6, amplitude: 2, wavelength: 20,
-                                  tilt: reduceMotion ? 0 : tilt.angle * 0.6)
-                            .fill(onCard ? theme.cardBar : theme.bgBar)
-                    }
-                }
-                .mask { shape }
-            }
-            .animation(.spring(response: 0.9, dampingFraction: 0.8), value: progress)
-            .onAppear { if !reduceMotion { tilt.start() } }
-            .onDisappear { tilt.stop() }
-            .accessibilityElement(children: .ignore)
-            .accessibilityValue("\(Int(min(max(progress, 0), 1) * 100))퍼센트")
-    }
-}
-
-/// Device roll from gravity, smoothed, for tilting water surfaces. Stays 0 where there is no motion data.
-@Observable
-final class MotionTilt {
-    var angle: Double = 0
-    @ObservationIgnored private let manager = CMMotionManager()
-
-    func start() {
-        guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
-        manager.deviceMotionUpdateInterval = 1.0 / 30
-        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let self, let g = motion?.gravity else { return }
-            let target = max(min(atan2(g.x, -g.y), 0.5), -0.5)
-            self.angle += (target - self.angle) * 0.15
-        }
-    }
-
-    func stop() { manager.stopDeviceMotionUpdates() }
 }
 
 /// Rings that spread out from the center once each time `trigger` changes.

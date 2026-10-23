@@ -33,7 +33,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("오늘").font(PGFont.section).muted()
                     Text("운동 완료").font(.pg(size: 22, weight: .bold))
-                    PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 26)
+                    PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.weightNumber, unit: WeightUnit.current.symbol, size: 26)
                     MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
                 }
                 Spacer()
@@ -50,9 +50,12 @@ struct HomeView: View {
                         MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
                     }
                     Spacer()
-                    MuscleFigure(levels: store.muscleLevels(for: routine), height: 76)
+                    let levels = store.muscleLevels(for: routine)
+                    MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 76)
                 }
-                Button(action: startToday) { Label("운동 시작", systemImage: "play.fill") }
+                // Named after the routine, so it reads differently from the tab bar's 시작 (which
+                // opens the sheet to pick another routine or an empty workout).
+                Button(action: startToday) { Label("\(routine.name) 시작", systemImage: "play.fill") }
                     .buttonStyle(PGButtonStyle(height: 50))
                     .accessibilityIdentifier("home.start")
             }
@@ -84,23 +87,19 @@ struct HomeView: View {
 
     // MARK: Week
 
-    /// This week's total, with the muscle-man silhouette filling like water toward the next weekly sticker.
+    /// This week's total, with the wave filling toward the next weekly sticker.
     private var weekCard: some View {
         let week = store.weekTotalKg(containing: .now)
         let next = store.stickerBook.nextTier(.weekly, after: week)
         return VStack(alignment: .leading, spacing: PGMetric.gap) {
             PGSectionHeader(title: "이번 주", more: true)
-            HStack(alignment: .center, spacing: 16) {
-                LiquidSilhouette(progress: next.map { week / $0 } ?? 1, onCard: true)
-                    .frame(width: 46, height: 70)
-                VStack(alignment: .leading, spacing: 8) {
-                    PGNumber(value: week.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 30)
-                    if let next {
-                        WaveTube(fraction: week / next, onCard: true)
-                        Text("이번 주 \((next - week).kgText) 더 들면 새 스티커").font(.pg(size: 12, weight: .bold)).muted()
-                    } else {
-                        Text("이번 주 스티커를 모두 받았어요").font(.pg(size: 12, weight: .bold)).muted()
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                PGNumber(value: week.weightNumber, unit: WeightUnit.current.symbol, size: 30)
+                if let next {
+                    WaveTube(fraction: week / next, onCard: true)
+                    Text("새 스티커까지 \((next - week).kgText)").font(.pg(size: 12, weight: .bold)).muted()
+                } else {
+                    Text("이번 주 스티커를 모두 받았어요").font(.pg(size: 12, weight: .bold)).muted()
                 }
             }
         }
@@ -200,9 +199,9 @@ struct DayDetailSheet: View {
     /// "105kg  5 5 5" when every set shares a weight, otherwise each set in turn.
     static func summary(_ sets: [WorkoutSet]) -> String {
         let weights = Set(sets.map(\.weight))
-        let w = { (v: Double) in v.formatted(.number.precision(.fractionLength(0...1))) }
+        let w = { (v: Double) in WeightUnit.current.number(v) }
         if weights.count == 1, let weight = weights.first {
-            return "\(w(weight))kg  " + sets.map { "\($0.reps)" }.joined(separator: " ")
+            return "\(w(weight))\(WeightUnit.current.symbol)  " + sets.map { "\($0.reps)" }.joined(separator: " ")
         }
         return sets.map { "\(w($0.weight))x\($0.reps)" }.joined(separator: "  ")
     }
@@ -224,7 +223,7 @@ private struct DaySessionCard: View {
                 Text(phrase).font(PGFont.title).lineLimit(2)
             }
             HStack(alignment: .firstTextBaseline) {
-                PGNumber(value: session.volume.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 24)
+                PGNumber(value: session.volume.weightNumber, unit: WeightUnit.current.symbol, size: 24)
                 Spacer()
                 MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(session.sets.count)세트"])
             }

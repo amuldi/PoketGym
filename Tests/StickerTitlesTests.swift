@@ -21,9 +21,9 @@ final class StickerTitlesTests: XCTestCase {
         let predators = StickerCollections.all.first { $0.id == "predators" }!
         let owned = Set(predators.stickerIDs + StickerCatalog.all.prefix(10).map(\.id))
         let names = Set(StickerTitles.earned(owned: owned, bestWeekKg: 21_000, lifetimeKg: 150_000).map(\.name))
-        XCTAssertTrue(names.isSuperset(of: ["레인저", "수집가", "10톤의 사나이", "20톤의 투사", "강철 사나이"]))
-        XCTAssertFalse(names.contains("30톤의 전사"))
-        XCTAssertFalse(names.contains("철인"))
+        XCTAssertTrue(names.isSuperset(of: ["레인저", "수집가", "주간 10톤", "주간 20톤", "누적 100톤"]))
+        XCTAssertFalse(names.contains("주간 30톤"))
+        XCTAssertFalse(names.contains("누적 200톤"))
         XCTAssertFalse(names.contains("완전 소장"))
     }
 

@@ -65,20 +65,14 @@ struct ShareContent {
         exerciseCount = groups.count
         lines = groups.map { group in
             let best = group.sets.max { $0.weight < $1.weight }
-            let top = best.map { "\($0.weight.formatted(.number.precision(.fractionLength(0...1))))kg x \($0.reps)" } ?? ""
+            let top = best.map { "\($0.weight.kgText) x \($0.reps)" } ?? ""
             return Line(id: group.exerciseID, name: store.exercise(id: group.exerciseID)?.displayName ?? group.exerciseID,
                         detail: "\(group.sets.count)세트  \(top)", kg: group.sets.reduce(0) { $0 + $1.volume },
                         sets: DayDetailSheet.summary(group.sets))
         }
-        if let awards {
-            stickers = awards.map { ShareSticker(imageName: $0.sticker.imageName, caption: "\($0.phrase)만큼 들었어요!") }
-        } else {
-            // A past workout: the stickers saved with it, counted against that workout's total.
-            let kg = session.volume
-            stickers = (store.reviews[session.id]?.stickerIDs ?? []).compactMap { StickerCatalog.byID[$0] }.map {
-                ShareSticker(imageName: $0.imageName, caption: "\($0.nameKo) \(max(1, Int(kg / $0.kg)).formatted())\($0.counter)만큼 들었어요!")
-            }
-        }
+        let earned = (awards?.map(\.sticker) ?? (store.reviews[session.id]?.stickerIDs ?? []).compactMap { StickerCatalog.byID[$0] })
+        let owned = StickerCatalog.all.filter { store.ownedStickerIDs.contains($0.id) }
+        stickers = Self.cardStickers(preferred: earned, fallback: owned, kg: session.volume)
         levels = MuscleIntensity.levels(loads: MuscleLoadCalculator().load(for: [session]))
         self.recordText = recordText
     }
@@ -88,7 +82,7 @@ struct ShareContent {
     init(summaryOf store: WorkoutStore) {
         let sessions = store.sessions
         let days = Set(sessions.map { Calendar.current.startOfDay(for: $0.date) }).count
-        dateText = "\(Date.now.formatted(Date.FormatStyle().year().month().day().locale(Locale(identifier: "ko_KR"))))까지"
+        dateText = "\(Date.now.formatted(Date.FormatStyle().month().day().locale(Locale(identifier: "ko_KR"))))까지"
         headline = "지금까지의 기록"
         issue = sessions.count
         minutes = nil
@@ -101,19 +95,45 @@ struct ShareContent {
         linesTitle = "많이 한 운동"
         exerciseCount = Set(sessions.flatMap(\.sets).map(\.exerciseID)).count
         let counts = Dictionary(grouping: sessions.flatMap(\.sets), by: \.exerciseID).mapValues(\.count)
-        lines = counts.sorted { $0.value > $1.value }.prefix(5).map { id, count in
+        lines = counts.sorted { $0.value > $1.value }.prefix(4).map { id, count in
             Line(id: id, name: store.exercise(id: id)?.displayName ?? id, detail: "\(count)세트",
                  kg: sessions.flatMap(\.sets).filter { $0.exerciseID == id }.reduce(0) { $0 + $1.volume })
         }
-        // Every sticker collected so far, each counted against everything lifted so far.
-        let lifetime = store.lifetimeTotalKg
-        stickers = StickerCatalog.all.filter { store.ownedStickerIDs.contains($0.id) }.map {
-            ShareSticker(imageName: $0.imageName, caption: "\($0.nameKo) \(max(1, Int(lifetime / $0.kg)).formatted())\($0.counter)만큼 들었어요!")
-        }
+        // Stickers collected so far that make a readable comparison with everything lifted so far.
+        let owned = StickerCatalog.all.filter { store.ownedStickerIDs.contains($0.id) }
+        stickers = Self.cardStickers(preferred: [], fallback: owned, kg: store.lifetimeTotalKg)
         let recent = sessions.filter { $0.date > .now.addingTimeInterval(-30 * 86_400) }
         levels = MuscleIntensity.levels(loads: MuscleLoadCalculator().load(for: recent))
         recordText = nil
     }
+
+    /// Up to two stickers whose comparison reads naturally on a card: the weight equals 1 to 20 of
+    /// them ("아프리카코끼리 1마리만큼"), never "인어 127마리". Stickers that can't go on a shared image
+    /// (brand cars, paintings with nudity) are left out. Earned stickers come first; when none of
+    /// them fit, any owned sticker that fits is used.
+    static func cardStickers(preferred: [Sticker], fallback: [Sticker], kg: Double) -> [ShareSticker] {
+        func fitting(_ list: [Sticker]) -> [(Sticker, Int)] {
+            list.filter(\.isShareable)
+                .map { ($0, Int(kg / $0.kg)) }
+                .filter { (1...maxCount).contains($0.1) }
+                .sorted { $0.1 < $1.1 }
+        }
+        let picked = fitting(preferred).isEmpty ? fitting(fallback) : fitting(preferred)
+        var seen = Set<String>()
+        return picked.filter { seen.insert($0.0.id).inserted }.prefix(2).map { sticker, count in
+            ShareSticker(imageName: sticker.imageName, caption: "\(sticker.nameKo) \(count.formatted())\(sticker.counter)만큼 들었어요")
+        }
+    }
+
+    /// Above this many, "N마리만큼" stops meaning anything.
+    static let maxCount = 20
+}
+
+extension Sticker {
+    /// Stickers kept off shared images: brand cars, and paintings that show nudity.
+    static let notShareableIDs: Set<String> = ["mermaid", "siren_mythology", "lamia", "selkie"]
+
+    var isShareable: Bool { category != .vehicle && !Self.notShareableIDs.contains(id) }
 }
 
 /// One movable element on the card. Position is the element center as a fraction of the canvas.

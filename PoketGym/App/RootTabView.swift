@@ -43,7 +43,8 @@ struct RootTabView: View {
     @State private var profile = ProfileStore()
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
-    @AppStorage(SurfaceStyle.storageKey) private var surfaceRaw = SurfaceStyle.flat.rawValue
+    /// Read here only so a unit change rebuilds every screen with the new unit.
+    @AppStorage(WeightUnit.storageKey) private var unitRaw = WeightUnit.kg.rawValue
 
     init(store: WorkoutStore) {
         _workoutStore = State(initialValue: store)
@@ -53,7 +54,6 @@ struct RootTabView: View {
         switch env["PG_PAGE"] {
         case "training": page = .training
         case "body": page = .body
-        case "health": page = .health
         default: break
         }
         #endif
@@ -61,7 +61,8 @@ struct RootTabView: View {
                                                       insightPage: page, myPath: MyPageView.initialPath()))
     }
 
-    private var surface: SurfaceStyle { SurfaceStyle(rawValue: surfaceRaw) ?? .flat }
+    /// The flat look everywhere; the card option was removed from Settings because the difference was too small to choose.
+    private var surface: SurfaceStyle { .flat }
 
     private var theme: Theme {
         Theme.named(ProcessInfo.processInfo.environment["PG_THEME"] ?? themeID)
@@ -86,10 +87,10 @@ struct RootTabView: View {
         }
         // Fonts read the text size when a view is built, so a change in Settings rebuilds the screens;
         // the cap keeps fixed-height rows and the tab bar from breaking at the largest sizes.
-        .id(typeSize)
+        .id("\(typeSize)-\(unitRaw)")
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .environment(\.theme, theme)
-        .environment(\.surfaceStyle, SurfaceStyle(rawValue: surfaceRaw) ?? .flat)
+        .environment(\.surfaceStyle, surface)
         .environment(profile)
         .environment(navigator)
         .preferredColorScheme(theme.colorScheme)

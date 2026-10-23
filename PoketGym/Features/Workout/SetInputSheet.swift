@@ -21,13 +21,20 @@ struct SetInputSheet: View {
 
     static let step = 2.5
 
+    /// Weight is typed, ruled and shown in the user's unit; the binding stays in kg.
+    private var unit: WeightUnit { WeightUnit.current }
+    private var shownWeight: Double { unit.display(weight) }
+    private var shown: Binding<Double> {
+        Binding(get: { unit.display(weight) }, set: { weight = unit.kg(from: $0) })
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     header
                     weightSection
-                    if isBarbell { PlateLoadingView(weight: weight) }
+                    if isBarbell { PlateLoadingView(weight: shownWeight, unit: unit) }
                     repsSection
                     Button { typing = nil; dismiss() } label: {
                         Text("완료").font(.pg(size: 17, weight: .black))
@@ -60,12 +67,12 @@ struct SetInputSheet: View {
         .onChange(of: typing) { old, new in
             if new == .weight { weightText = "" }
             if new == .reps { repsText = "" }
-            if old == .weight, Self.parse(weightText) == nil { weightText = Self.format(weight) }
+            if old == .weight, Self.parse(weightText) == nil { weightText = Self.format(shownWeight) }
             if old == .reps, Int(repsText) == nil { repsText = "\(reps)" }
         }
-        .onChange(of: weight) { _, _ in if Self.parse(weightText) != weight { weightText = Self.format(weight) } }
+        .onChange(of: weight) { _, _ in if Self.parse(weightText).map({ abs($0 - shownWeight) > 0.001 }) ?? true { weightText = Self.format(shownWeight) } }
         .onChange(of: reps) { _, _ in if Int(repsText) != reps { repsText = "\(reps)" } }
-        .onChange(of: weightText) { _, text in if let v = Self.parse(text), v != weight { weight = min(max(v, 0), 999) } }
+        .onChange(of: weightText) { _, text in if let v = Self.parse(text), abs(v - shownWeight) > 0.001 { shown.wrappedValue = min(max(v, 0), unit.rulerRange.upperBound) } }
         .onChange(of: repsText) { _, text in if let v = Int(text), v != reps { reps = min(max(v, 1), 999) } }
         .presentationDetents([.height(640), .large])
         .presentationDragIndicator(.visible)
@@ -82,7 +89,7 @@ struct SetInputSheet: View {
     private var weightSection: some View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                TextField(Self.format(weight), text: $weightText)
+                TextField(Self.format(shownWeight), text: $weightText)
                     .keyboardType(.decimalPad)
                     .focused($typing, equals: .weight)
                     .multilineTextAlignment(.center)
@@ -90,21 +97,21 @@ struct SetInputSheet: View {
                     .fixedSize()
                     .accessibilityLabel("무게")
                     .accessibilityIdentifier("weight.current")
-                Text("kg").font(.pg(size: 18, weight: .bold)).muted()
+                Text(unit.symbol).font(.pg(size: 18, weight: .bold)).muted()
             }
-            WeightRuler(value: $weight, step: Self.step)
+            WeightRuler(value: shown, step: unit.step, range: unit.rulerRange, labelEvery: unit.rulerLabelEvery, spokenUnit: unit.spoken)
             HStack(spacing: 8) {
                 if let previous {
-                    chip("지난 세트 \(Self.format(previous.weight)) × \(previous.reps)") {
+                    chip("지난 세트 \(Self.format(unit.display(previous.weight))) × \(previous.reps)") {
                         weight = previous.weight
                         reps = previous.reps
                     }
                     .accessibilityIdentifier("setInput.previous")
                 }
-                chip("-2.5") { weight = max(weight - Self.step, 0) }
-                    .accessibilityLabel("무게 2.5킬로 빼기")
-                chip("+2.5") { weight += Self.step }
-                    .accessibilityLabel("무게 2.5킬로 더하기")
+                chip("-\(Self.format(unit.step))") { shown.wrappedValue = max(shownWeight - unit.step, 0) }
+                    .accessibilityLabel("무게 \(Self.format(unit.step))\(unit.spoken) 빼기")
+                chip("+\(Self.format(unit.step))") { shown.wrappedValue = shownWeight + unit.step }
+                    .accessibilityLabel("무게 \(Self.format(unit.step))\(unit.spoken) 더하기")
             }
         }
     }
@@ -149,7 +156,7 @@ struct SetInputSheet: View {
     }
 
     private func syncText() {
-        weightText = Self.format(weight)
+        weightText = Self.format(shownWeight)
         repsText = "\(reps)"
     }
 
@@ -165,6 +172,9 @@ struct WeightRuler: View {
     @Binding var value: Double
     var step: Double = 2.5
     var range: ClosedRange<Double> = 0...500
+    /// Long tick and label every this many units (10 kg, 25 lb).
+    var labelEvery: Double = 10
+    var spokenUnit = "킬로"
     /// Points per step.
     private let spacing: CGFloat = 14
     @State private var dragStart: Double?
@@ -180,7 +190,7 @@ struct WeightRuler: View {
                 let tickValue = index * step
                 guard range.contains(tickValue) else { continue }
                 let x = mid + CGFloat(index - center) * spacing
-                let major = Int(index) % Int(10 / step) == 0
+                let major = Int(index) % max(Int((labelEvery / step).rounded()), 1) == 0
                 let height: CGFloat = major ? 26 : 13
                 context.opacity = major ? 0.85 : 0.4
                 context.fill(Path(roundedRect: CGRect(x: x - 1, y: 6, width: 2, height: height), cornerRadius: 1), with: .foreground)
@@ -213,7 +223,7 @@ struct WeightRuler: View {
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement()
         .accessibilityLabel("무게 눈금")
-        .accessibilityValue("\(SetInputSheet.format(value))킬로")
+        .accessibilityValue("\(SetInputSheet.format(value))\(spokenUnit)")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: value = min(value + step, range.upperBound)
@@ -227,8 +237,11 @@ struct WeightRuler: View {
 
 /// Plates for one side of a 20 kg bar, drawn side-on in competition colors, heaviest nearest the middle.
 struct PlateLoadingView: View {
+    /// Target in `unit`.
     let weight: Double
-    private let calculator = PlateCalculator()
+    var unit: WeightUnit = .kg
+    private var calculator: PlateCalculator { unit.plateCalculator }
+    private var bar: String { "\(SetInputSheet.format(unit.barWeight))\(unit.symbol)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -236,7 +249,7 @@ struct PlateLoadingView: View {
                 Text("원판 (한쪽)").font(.pg(size: 12, weight: .bold)).muted()
                 Spacer()
                 if let loading = calculator.loading(for: weight) {
-                    Text(loading.perSide.isEmpty ? "빈 바 20kg" : "바 20kg + 한쪽 \(SetInputSheet.format(loading.perSide.reduce(0, +)))kg")
+                    Text(loading.perSide.isEmpty ? "빈 바 \(bar)" : "바 \(bar) + 한쪽 \(SetInputSheet.format(loading.perSide.reduce(0, +)))\(unit.symbol)")
                         .font(.pg(size: 12, weight: .bold)).monospacedDigit()
                 }
             }
@@ -247,9 +260,9 @@ struct PlateLoadingView: View {
                     ForEach(Array(loading.perSide.enumerated()), id: \.offset) { _, plate in
                         VStack(spacing: 3) {
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Color(hex: Self.color(plate)))
+                                .fill(Color(hex: Self.color(unit == .kg ? plate : Self.kgEquivalent(plate))))
                                 .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 1))
-                                .frame(width: plate >= 10 ? 13 : 10, height: Self.height(plate))
+                                .frame(width: plate >= 10 ? 13 : 10, height: Self.height(unit == .kg ? plate : Self.kgEquivalent(plate)))
                             Text(SetInputSheet.format(plate)).font(.pg(size: 9, weight: .bold)).monospacedDigit().fixedSize()
                         }
                     }
@@ -258,17 +271,29 @@ struct PlateLoadingView: View {
                 }
                 .frame(height: 74)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(loading.perSide.isEmpty ? "원판 없음" : "한쪽 원판 " + loading.perSide.map { "\(SetInputSheet.format($0))킬로" }.joined(separator: ", "))
+                .accessibilityLabel(loading.perSide.isEmpty ? "원판 없음" : "한쪽 원판 " + loading.perSide.map { "\(SetInputSheet.format($0))\(unit.spoken)" }.joined(separator: ", "))
                 if !loading.isExact {
-                    Text("\(SetInputSheet.format(loading.shortKg))kg는 원판으로 맞출 수 없어요").font(.pg(size: 11)).muted()
+                    Text("\(SetInputSheet.format(loading.shortKg))\(unit.symbol)는 원판으로 맞출 수 없어요").font(.pg(size: 11)).muted()
                 }
             } else {
-                Text("빈 바(20kg)보다 가벼워요").font(.pg(size: 12)).muted()
+                Text("빈 바(\(bar))보다 가벼워요").font(.pg(size: 12)).muted()
             }
         }
         .padding(12)
         .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
         .accessibilityIdentifier("plates")
+    }
+
+    /// Pound plates drawn like the kg plate closest in size (45 lb like 20 kg, 25 lb like 10 kg...).
+    static func kgEquivalent(_ lb: Double) -> Double {
+        switch lb {
+        case 45: 20
+        case 35: 15
+        case 25: 10
+        case 10: 5
+        case 5: 2.5
+        default: 1.25
+        }
     }
 
     /// Competition plate colors.

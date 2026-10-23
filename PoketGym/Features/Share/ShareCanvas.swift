@@ -117,8 +117,8 @@ struct ShareItemView: View {
             VStack(spacing: width * 0.004) {
                 Text(content.volumeLabel).font(.system(size: width * 0.04, weight: .semibold)).opacity(0.85)
                 HStack(alignment: .firstTextBaseline, spacing: width * 0.012) {
-                    Text(content.volumeKg.formatted(.number.precision(.fractionLength(0)))).font(PGFont.display(width * 0.17))
-                    Text("kg").font(.system(size: width * 0.06, weight: .bold))
+                    Text(WeightUnit.current.display(content.volumeKg).formatted(.number.precision(.fractionLength(0)))).font(PGFont.display(width * 0.17))
+                    Text(WeightUnit.current.symbol).font(.system(size: width * 0.06, weight: .bold))
                 }
             }
             .foregroundStyle(ink).shadow(color: shadow, radius: 4, y: 1)

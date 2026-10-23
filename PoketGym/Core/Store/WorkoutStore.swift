@@ -39,13 +39,13 @@ struct WorkoutCompletion: Identifiable, Sendable {
 @Observable
 final class WorkoutStore {
     /// Past sessions, newest first.
-    private(set) var sessions: [WorkoutSession]
+    private(set) var sessions: [WorkoutSession] { didSet { dataVersion &+= 1 } }
     private(set) var activeWorkout: ActiveWorkout?
     private(set) var routines: [Routine]
     /// Session ID -> post-workout check-in and stickers.
-    private(set) var reviews: [UUID: SessionReview] = [:]
+    private(set) var reviews: [UUID: SessionReview] = [:] { didSet { dataVersion &+= 1 } }
     /// Body-composition measurements, newest first.
-    private(set) var bodyCompositions: [BodyComposition] = []
+    private(set) var bodyCompositions: [BodyComposition] = [] { didSet { dataVersion &+= 1 } }
     /// Set by `finishWorkout()` until the post-workout flow is dismissed.
     private(set) var pendingCompletion: WorkoutCompletion?
     /// Latest Health app numbers; nil until the user connects Health.
@@ -64,6 +64,20 @@ final class WorkoutStore {
     @ObservationIgnored private let repository: (any WorkoutRepository)?
     /// Last repository failure, if any (nil after the next successful save).
     private(set) var persistenceError: Error?
+    /// Bumped whenever sessions, reviews or measurements change; cached results older than this are stale.
+    @ObservationIgnored private var dataVersion = 0
+    @ObservationIgnored private var memo: [String: (version: Int, value: Any)] = [:]
+
+    /// Work that screens ask for on every redraw (records, trends, titles, the calendar), computed
+    /// once per change of the data instead of once per frame.
+    func memoized<T>(_ key: String, _ make: () -> T) -> T {
+        // Read the observed data so a view using the cached value still updates when it changes.
+        _ = (sessions.count, reviews.count, bodyCompositions.count)
+        if let hit = memo[key], hit.version == dataVersion, let value = hit.value as? T { return value }
+        let value = make()
+        memo[key] = (dataVersion, value)
+        return value
+    }
 
     init(sessions: [WorkoutSession] = SampleData.sessions(),
          routines: [Routine] = SampleData.routines,
@@ -144,12 +158,12 @@ final class WorkoutStore {
     }
 
     @discardableResult
-    func addSet(exerciseID: String, weight: Double, reps: Int, now: Date = .now) throws -> WorkoutSet {
+    func addSet(exerciseID: String, weight: Double, reps: Int, isWarmup: Bool = false, now: Date = .now) throws -> WorkoutSet {
         guard var workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
         guard exercisesByID[exerciseID] != nil else { throw WorkoutLogError.unknownExercise }
         guard reps > 0 else { throw WorkoutLogError.invalidReps }
         guard weight >= 0, weight.isFinite else { throw WorkoutLogError.invalidWeight }
-        let set = WorkoutSet(exerciseID: exerciseID, weight: weight, reps: reps, date: now)
+        let set = WorkoutSet(exerciseID: exerciseID, weight: weight, reps: reps, date: now, isWarmup: isWarmup)
         // An empty workout's clock starts with its first set, not when the screen opened.
         if workout.routineName == nil, workout.sets.isEmpty, workout.pausedAt == nil { workout.startDate = now }
         if !workout.exerciseIDs.contains(exerciseID) { workout.exerciseIDs.append(exerciseID) }
@@ -161,6 +175,13 @@ final class WorkoutStore {
 
     func removeSet(id: UUID) {
         activeWorkout?.sets.removeAll { $0.id == id }
+        saveActiveWorkout()
+    }
+
+    /// How hard a logged set felt, 6...10; nil clears it.
+    func setRPE(_ rpe: Double?, forSet id: UUID) {
+        guard let index = activeWorkout?.sets.firstIndex(where: { $0.id == id }) else { return }
+        activeWorkout?.sets[index].rpe = rpe.map { min(max($0, 6), 10) }
         saveActiveWorkout()
     }
 
@@ -209,7 +230,7 @@ final class WorkoutStore {
 
     // MARK: - Post-workout
 
-    var ownedStickerIDs: Set<String> { Set(reviews.values.flatMap(\.stickerIDs)) }
+    var ownedStickerIDs: Set<String> { memoized("ownedStickerIDs") { Set(reviews.values.flatMap(\.stickerIDs)) } }
 
     /// Saves the check-in for a completed session; nil records that it was skipped.
     func submitSurvey(_ survey: ConditionSurvey?, for sessionID: UUID) {
@@ -242,7 +263,14 @@ final class WorkoutStore {
     }
 
     var conditionTrends: ConditionTrends {
-        ConditionAnalyzer().trends(sessions: sessions, reviews: Array(reviews.values))
+        memoized("conditionTrends") { ConditionAnalyzer().trends(sessions: sessions, reviews: Array(reviews.values)) }
+    }
+
+    /// All-time records per exercise, with bodyweight from the latest measurement.
+    var personalRecords: [String: ExerciseRecord] {
+        memoized("personalRecords") {
+            PersonalRecordAnalyzer(exercises: exercisesByID, bodyweightKg: bodyCompositions.first?.weightKg).records(for: sessions)
+        }
     }
 
     /// Monday-first calendar used for weekly sticker totals.
@@ -313,10 +341,12 @@ final class WorkoutStore {
     /// bodyweight and sex. Empty without a body-composition measurement.
     var strengthAssessments: [StrengthAssessment] {
         guard let body = bodyCompositions.first else { return [] }
-        let records = PersonalRecordAnalyzer(exercises: exercisesByID, bodyweightKg: body.weightKg).records(for: sessions)
-        return StrengthStandards.supportedExerciseIDs.compactMap { id in
-            records[id]?.bestE1RM.flatMap {
-                StrengthStandards.assess(exerciseID: id, e1RM: $0.value, bodyweightKg: body.weightKg, sex: body.sex)
+        let records = personalRecords
+        return memoized("strengthAssessments") {
+            StrengthStandards.supportedExerciseIDs.compactMap { id in
+                records[id]?.bestE1RM.flatMap {
+                    StrengthStandards.assess(exerciseID: id, e1RM: $0.value, bodyweightKg: body.weightKg, sex: body.sex)
+                }
             }
         }
     }
@@ -337,17 +367,19 @@ final class WorkoutStore {
 
     // MARK: - Titles
 
-    var lifetimeTotalKg: Double { sessions.reduce(0) { $0 + $1.volume } }
+    var lifetimeTotalKg: Double { memoized("lifetimeTotalKg") { sessions.reduce(0) { $0 + $1.volume } } }
 
     /// Best Mon-Sun week total so far.
-    var bestWeekTotalKg: Double {
+    var bestWeekTotalKg: Double { memoized("bestWeekTotalKg") { computeBestWeekTotalKg() } }
+
+    private func computeBestWeekTotalKg() -> Double {
         let calendar = Self.weekCalendar
         let byWeek = Dictionary(grouping: sessions) { calendar.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? $0.date }
         return byWeek.values.map { $0.reduce(0) { $0 + $1.volume } }.max() ?? 0
     }
 
     var earnedTitles: [StickerTitle] {
-        StickerTitles.earned(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg)
+        memoized("earnedTitles") { StickerTitles.earned(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg) }
     }
 
     // MARK: - Routines
@@ -468,6 +500,27 @@ final class WorkoutStore {
 
     private func savePlan() {
         if repository != nil { WeekPlanStorage.save(weekPlan, mode: planMode, restDays: rotationRestDays, rotationStart: rotationStart) }
+    }
+
+    // MARK: - Restore
+
+    /// Adds a completed session from a backup (see `restore(_:)`).
+    func insertRestored(_ session: WorkoutSession) {
+        guard !sessions.contains(where: { $0.id == session.id }) else { return }
+        sessions.append(session)
+        sessions.sort { $0.date > $1.date }
+        persist { try $0.saveCompletedSession(session) }
+    }
+
+    func insertRestored(_ review: SessionReview) {
+        reviews[review.sessionID] = review
+        persist { try $0.saveReview(review) }
+    }
+
+    func insertRestored(_ routine: Routine) {
+        guard !routines.contains(where: { $0.id == routine.id }) else { return }
+        routines.append(routine)
+        persist { try $0.saveRoutine(routine) }
     }
 
     // MARK: - Persistence

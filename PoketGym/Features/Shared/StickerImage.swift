@@ -8,15 +8,12 @@ struct StickerImage: View {
     var body: some View {
         Group {
             if locked {
-                Image(sticker.imageName).renderingMode(.template).resizable().scaledToFit().foregroundStyle(.primary.opacity(0.14))
+                // Light enough to make out the shape against the dark background, still clearly not yet owned.
+                Image(sticker.imageName).renderingMode(.template).resizable().scaledToFit().foregroundStyle(.primary.opacity(0.24))
             } else {
                 Image(sticker.imageName).resizable().scaledToFit()
             }
         }
         .accessibilityLabel(locked ? "잠긴 스티커" : sticker.nameKo)
     }
-}
-
-extension Double {
-    var kgText: String { "\(formatted(.number.precision(.fractionLength(0))))kg" }
 }
