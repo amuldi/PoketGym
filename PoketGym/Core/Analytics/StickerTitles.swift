@@ -40,7 +40,8 @@ struct TitleProgress: Sendable {
 }
 
 /// Titles earned from stickers: completing a collection, the number owned, and the best week or
-/// lifetime total lifted. Names are plain nouns: job titles for collections, warrior ranks for weight.
+/// lifetime total lifted. Names are plain: job titles for collections, and the weight itself for
+/// weight titles ("주간 20톤", "누적 100톤"), so nothing reads as male-only or as a fantasy rank.
 enum StickerTitles {
     static let countTitles: [(count: Int, name: String)] = [
         (10, "수집가"), (50, "소장가"), (150, "큐레이터"), (300, "관장"), (500, "아키비스트"),
@@ -48,14 +49,21 @@ enum StickerTitles {
     static let completeAllTitle = "완전 소장"
 
     static let weekTitles: [(kg: Double, name: String)] = [
-        (10_000, "10톤의 사나이"), (20_000, "20톤의 투사"), (30_000, "30톤의 전사"), (50_000, "50톤의 기사"), (75_000, "75톤의 괴물"),
+        (10_000, "주간 10톤"), (20_000, "주간 20톤"), (30_000, "주간 30톤"), (50_000, "주간 50톤"), (75_000, "주간 75톤"),
     ]
 
     static let lifetimeTitles: [(kg: Double, name: String)] = [
-        (100_000, "강철 사나이"), (200_000, "철인"), (500_000, "검투사"),
-        (1_000_000, "기사단장"), (2_000_000, "드래곤 슬레이어"), (5_000_000, "타이탄"),
-        (50_000_000, "전설"), (100_000_000, "신화"),
+        (100_000, "누적 100톤"), (200_000, "누적 200톤"), (500_000, "누적 500톤"),
+        (1_000_000, "누적 1천 톤"), (2_000_000, "누적 2천 톤"), (5_000_000, "누적 5천 톤"),
+        (50_000_000, "타이타닉"), (100_000_000, "항공모함"),
     ]
+
+    /// The title shown with the profile: the one the user picked, else the newest earned.
+    static func featured(id: String, earned: [StickerTitle]) -> StickerTitle? {
+        earned.first { $0.id == id } ?? earned.last
+    }
+
+    static let featuredKey = "featuredTitleID"
 
     /// Every title, in display order.
     static func all(collections: [StickerCollection] = StickerCollections.all,
@@ -131,10 +139,15 @@ enum StickerTitles {
         case .allStickers:
             return (ratio(Double(progress.owned.count), Double(totalStickers)), "\(progress.owned.count) / \(totalStickers)")
         case .weekKg(let kg):
-            return (ratio(progress.bestWeekKg, kg), "\(weightLabel(min(progress.bestWeekKg, kg))) / \(weightLabel(kg))")
+            return (ratio(progress.bestWeekKg, kg), "\(tons(min(progress.bestWeekKg, kg))) / \(weightLabel(kg))")
         case .lifetimeKg(let kg):
-            return (ratio(progress.lifetimeKg, kg), "\(weightLabel(min(progress.lifetimeKg, kg))) / \(weightLabel(kg))")
+            return (ratio(progress.lifetimeKg, kg), "\(tons(min(progress.lifetimeKg, kg))) / \(weightLabel(kg))")
         }
+    }
+
+    /// Progress in the goal's unit, so both sides of "28.9 / 30톤" read the same way.
+    static func tons(_ kg: Double) -> String {
+        (kg / 1_000).formatted(.number.precision(.fractionLength(kg >= 100_000 ? 0 : 1)))
     }
 
     /// "10톤", "2,000톤" for whole tonnes, otherwise "750kg".

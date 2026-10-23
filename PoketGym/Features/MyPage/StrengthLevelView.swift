@@ -51,7 +51,7 @@ struct StrengthLevelView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            Text("\(parts.count) / \(StrengthPart.allCases.count)부위 측정").font(.pg(size: 12)).muted()
+            Text("\(StrengthPart.allCases.count)개 부위 중 \(parts.count)개 기록").font(.pg(size: 12)).muted()
         }
         .frame(maxWidth: .infinity)
         .pgCard()
@@ -92,15 +92,16 @@ struct StrengthLevelView: View {
                 Text(StrengthStandards.displayName(exerciseID: id)).font(.pg(size: 13, weight: .bold))
                 Spacer()
                 if let a {
-                    Text("\(a.e1RM.formatted(.number.precision(.fractionLength(0))))kg").font(.pg(size: 12, weight: .bold)).monospacedDigit()
+                    Text(a.e1RM.rounded().kgText).font(.pg(size: 12, weight: .bold)).monospacedDigit()
                     if let next = a.next {
-                        Text("\(next.level.displayName) +\(max(next.e1RM - a.e1RM, 0).formatted(.number.precision(.fractionLength(0))))kg")
+                        Text("\(next.level.displayName)까지 \(max(next.e1RM - a.e1RM, 0).rounded().kgText)")
                             .font(.pg(size: 11)).monospacedDigit().muted()
                     }
                 } else {
-                    Text("기록 없음").font(.pg(size: 12)).muted()
+                    Text("기록하면 등급이 생겨요").font(.pg(size: 12)).muted()
                 }
             }
+            // How far through the current level toward the next one.
             if let a { PGBar(fraction: a.progressToNext, onCard: true) }
         }
     }

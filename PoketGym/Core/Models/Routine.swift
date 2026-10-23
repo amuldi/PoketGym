@@ -5,6 +5,8 @@ struct RoutineItem: Hashable, Codable, Sendable, Identifiable {
     var exerciseID: String
     var sets: Int = RoutineItem.defaultSets
     var reps: Int = RoutineItem.defaultReps
+    /// Target working weight in kg; nil means "use last time's weight".
+    var weightKg: Double? = nil
 
     var id: String { exerciseID }
 

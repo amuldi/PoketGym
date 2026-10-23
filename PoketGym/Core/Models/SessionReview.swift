@@ -63,7 +63,7 @@ struct ConditionSurvey: Hashable, Codable, Sendable {
 }
 
 /// Per-session extras recorded after a workout: the check-in (nil if skipped) and stickers earned.
-struct SessionReview: Identifiable, Hashable, Sendable {
+struct SessionReview: Identifiable, Hashable, Codable, Sendable {
     let sessionID: UUID
     let date: Date
     var survey: ConditionSurvey?

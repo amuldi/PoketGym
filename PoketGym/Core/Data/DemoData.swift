@@ -31,14 +31,19 @@ enum DemoData {
         }
         let body = BodyComposition(date: now.addingTimeInterval(-9 * 86_400), sex: .male, heightCm: 175, weightKg: 72.4,
                                    bodyFatPercent: 17.7, skeletalMuscleKg: 33, source: .manual)
-        let store = WorkoutStore(sessions: sessions, routines: SampleData.routines, reviews: reviews, bodyCompositions: [body])
+        // An earlier measurement four weeks before, so the comparison card has something to compare.
+        let earlier = BodyComposition(date: now.addingTimeInterval(-37 * 86_400), sex: .male, heightCm: 175, weightKg: 73.6,
+                                      bodyFatPercent: 19.2, skeletalMuscleKg: 32.2, source: .scan)
+        let store = WorkoutStore(sessions: sessions, routines: SampleData.routines, reviews: reviews, bodyCompositions: [body, earlier])
         let sleep = [6.4, 7.2, 5.8, 7.6, 6.9, 7.4, 6.1, 7.8, 7.0, 6.6, 7.3, 5.9, 7.1, 7.5]
         let rhr = [58, 57, 60, 56, 57, 56, 59, 55, 56, 57, 56, 60, 56, 55].map(Double.init)
         let hrv = [48, 52, 41, 55, 50, 53, 44, 58, 51, 49, 54, 42, 52, 56].map(Double.init)
         let steps = [8200, 10400, 6100, 12300, 9000, 7600, 11200, 5400, 9800, 13100, 8800, 7200, 10100, 9300]
+        // Calories follow workouts as much as walking, so they get their own run instead of a copy of steps.
+        let kcal = [410, 620, 350, 540, 690, 380, 600, 330, 640, 520, 710, 360, 580, 538]
         store.setHealth(HealthMetrics(days: (0..<14).compactMap { i in
             guard let date = calendar.date(byAdding: .day, value: i - 13, to: calendar.startOfDay(for: now)) else { return nil }
-            return DailyHealth(date: date, sleepHours: sleep[i], restingHR: rhr[i], hrv: hrv[i], steps: Double(steps[i]), activeKcal: Double(steps[i]) * 0.045 + 120)
+            return DailyHealth(date: date, sleepHours: sleep[i], restingHR: rhr[i], hrv: hrv[i], steps: Double(steps[i]), activeKcal: Double(kcal[i]))
         }))
         if ProcessInfo.processInfo.environment["PG_PLAN"] == "rotation" {
             store.setPlanMode(.rotation, now: calendar.date(byAdding: .day, value: -5, to: now) ?? now)

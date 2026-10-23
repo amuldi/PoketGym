@@ -29,11 +29,18 @@ struct ActiveWorkoutView: View {
     /// Value a tile had when a vertical swipe on it began.
     @State private var swipeStart: Double?
     @AppStorage("restSeconds") private var restSeconds = 90
+    /// The working set just logged, waiting for an optional RPE during the rest.
+    @State private var rpeSetID: UUID?
+    /// Exercise whose pinned note is being edited, and the text.
+    @State private var noteExerciseID: String?
+    @State private var noteDraft = ""
+    @State private var notesVersion = 0
 
     struct SetDraft: Equatable, Identifiable {
         var id = UUID()
         var weight: Double?
         var reps: Int?
+        var isWarmup = false
     }
 
     struct RestTimer: Equatable {
@@ -55,7 +62,6 @@ struct ActiveWorkoutView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         stats(workout)
-                        stickerProgress(workout)
                         if workout.exerciseIDs.isEmpty {
                             emptyState
                         } else {
@@ -83,6 +89,9 @@ struct ActiveWorkoutView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .animation(.snappy, value: rest)
+        // The Lock Screen countdown and the end-of-rest notification follow the in-app timer.
+        .onChange(of: rest) { _, new in syncRestAlerts(new) }
+        .onChange(of: store.activeWorkout == nil) { _, ended in if ended { RestAlerts.clear() } }
         .animation(.snappy, value: selected)
         .sheet(item: $editing) { target in inputSheet(target) }
         #if DEBUG
@@ -98,6 +107,16 @@ struct ActiveWorkoutView: View {
                 try? store.addExercise(exercise.id)
                 selected = exercise.id
             }
+        }
+        .alert("종목 메모", isPresented: Binding(get: { noteExerciseID != nil }, set: { if !$0 { noteExerciseID = nil } })) {
+            TextField("예: 벤치 3번 칸, 그립 81cm", text: $noteDraft)
+            Button("취소", role: .cancel) { noteExerciseID = nil }
+            Button("저장") {
+                if let id = noteExerciseID { ExerciseNotes.set(noteDraft, for: id); notesVersion += 1 }
+                noteExerciseID = nil
+            }
+        } message: {
+            Text("기구 세팅값처럼 매번 보는 내용을 고정해 두면 이 종목을 할 때마다 보여요")
         }
         .confirmationDialog("이 종목을 뺄까요?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
@@ -123,7 +142,10 @@ struct ActiveWorkoutView: View {
                 .accessibilityLabel("접기")
                 .accessibilityIdentifier("workout.collapse")
             VStack(alignment: .leading, spacing: 1) {
-                Text(store.activeWorkout?.pausedAt == nil ? "운동 중" : "일시정지됨").font(.pg(size: 11, weight: .bold)).muted()
+                // The screen itself says a workout is running; only a pause needs saying.
+                if store.activeWorkout?.pausedAt != nil {
+                    Text("일시정지됨").font(.pg(size: 11, weight: .bold)).muted()
+                }
                 Text(store.activeWorkout?.routineName ?? "자유 운동").font(PGFont.title).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -168,7 +190,7 @@ struct ActiveWorkoutView: View {
         return HStack(alignment: .top, spacing: 0) {
             stat("시간") { WorkoutClock(workout: workout, size: 28).foregroundStyle(theme.bgBar) }
             stat("볼륨") {
-                PGNumber(value: volume.formatted(.number.precision(.fractionLength(0))), unit: "kg", size: 28)
+                PGNumber(value: volume.weightNumber, unit: WeightUnit.current.symbol, size: 28)
                     .contentTransition(.numericText(value: volume))
                     .animation(.snappy, value: volume)
             }
@@ -280,6 +302,10 @@ struct ActiveWorkoutView: View {
                         }
                     } label: { Label("휴식 시간 \(restSeconds)초", systemImage: "timer") }
                     .accessibilityIdentifier("workout.restLength")
+                    Button { noteDraft = ExerciseNotes.note(for: id) ?? ""; noteExerciseID = id } label: {
+                        Label(ExerciseNotes.note(for: id) == nil ? "메모 고정" : "메모 고치기", systemImage: "pin")
+                    }
+                    .accessibilityIdentifier("workout.note")
                     Button(role: .destructive) { removing = id } label: { Label("종목 빼기", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.pg(size: 17, weight: .bold))
@@ -288,13 +314,28 @@ struct ActiveWorkoutView: View {
                 .accessibilityLabel("종목 메뉴")
                 .accessibilityIdentifier("workout.exerciseMenu")
             }
+            if let note = ExerciseNotes.note(for: id) {
+                Button { noteDraft = note; noteExerciseID = id } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "pin.fill").font(.pg(size: 11, weight: .bold)).foregroundStyle(progress)
+                        Text(note).font(.pg(size: 13, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .id(notesVersion)
+                .accessibilityLabel("고정 메모 \(note)")
+                .accessibilityHint("눌러서 고치기")
+            }
             if done.isEmpty, !pending.isEmpty, let advice = suggestion(for: id) {
                 adviceRow(advice, exerciseID: id, pending: pending)
             }
             HStack(spacing: Row.gap) {
                 Text("세트").lineLimit(1).minimumScaleFactor(0.6).frame(width: Row.number, alignment: .leading)
                 Text("지난번").frame(maxWidth: .infinity, alignment: .leading)
-                Text("kg").frame(width: Row.weight)
+                Text(WeightUnit.current.symbol).frame(width: Row.weight)
                 Text("회").frame(width: Row.reps)
                 Color.clear.frame(width: Row.check, height: 1)
             }
@@ -327,12 +368,12 @@ struct ActiveWorkoutView: View {
     private func figure(_ exercise: Exercise?, height: CGFloat) -> some View {
         Group {
             if let exercise {
-                MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.figureSides, height: height)
+                MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.thumbnailSide, height: height)
             } else {
                 PGIconView(icon: .dumbbell, size: height * 0.6).frame(height: height)
             }
         }
-        .frame(width: height * 1.5, height: height)
+        .frame(width: height * 0.9, height: height)
         .padding(.horizontal, 6).padding(.vertical, 5)
         .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -340,7 +381,7 @@ struct ActiveWorkoutView: View {
     private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
         if hasRecord {
             guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "새 기록이에요" }
-            return "새 기록 · 지난번 최고 \(best.weight.kgText)"
+            return "새 기록, 지난번 최고 \(best.weight.kgText)"
         }
         if pending.isEmpty { return done.isEmpty ? "세트를 추가해 주세요" : "모든 세트 완료" }
         if done.isEmpty {
@@ -364,28 +405,44 @@ struct ActiveWorkoutView: View {
 
     private func doneRow(number: Int, previous: [WorkoutSet], set: WorkoutSet, isRecord: Bool) -> some View {
         HStack(spacing: Row.gap) {
-            Text("\(number + 1)").font(PGFont.display(17)).frame(width: Row.number, alignment: .leading).muted()
-            previousLabel(previous, number, isRecord: isRecord)
-            valueTile(Text(set.weight.formatted(.number.precision(.fractionLength(0...1)))), done: true).frame(width: Row.weight)
+            setNumber(number, warmup: set.isWarmup).frame(width: Row.number, alignment: .leading).muted()
+            VStack(alignment: .leading, spacing: 1) {
+                previousLabel(previous, number)
+                if let rpe = set.rpe {
+                    Text("RPE \(rpe.formatted(.number.precision(.fractionLength(0...1))))").font(.pg(size: 11, weight: .bold)).monospacedDigit()
+                }
+            }
+            valueTile(Text(set.weight.weightNumber), done: true).frame(width: Row.weight)
             valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
             Button { editSet(set) } label: {
                 CheckCircle(state: .done)
                     .overlay { if set.id == lastLogged { RippleRings(trigger: rippleTick, color: progress) } }
+                    // The record belongs to the set that broke it, so the badge sits on its check.
+                    .overlay(alignment: .topTrailing) { if isRecord { PRBadge().offset(x: 6, y: -4) } }
             }
+            .sensoryFeedback(.success, trigger: isRecord) { _, new in new }
                 .buttonStyle(.plain)
                 .accessibilityLabel("세트 \(number + 1) 완료 취소")
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("세트 \(number + 1), \(set.weight.formatted())킬로 \(set.reps)회, 완료")
+        .accessibilityLabel("세트 \(number + 1), \(set.weight.weightNumber)\(WeightUnit.current.spoken) \(set.reps)회, 완료")
     }
 
     private func pendingRow(_ id: String, offset: Int, number: Int, previous: [WorkoutSet], isCurrent: Bool) -> some View {
         HStack(spacing: Row.gap) {
-            Text("\(number + 1)").font(PGFont.display(17)).frame(width: Row.number, alignment: .leading)
-                .foregroundStyle(isCurrent ? AnyShapeStyle(progress) : AnyShapeStyle(.primary.opacity(0.5)))
-            previousLabel(previous, number, isRecord: false)
             let draft = plan(for: id)[safe: offset]
-            inputTile(SetInputSheet.format(draft?.weight ?? 0), id: id, offset: offset, isCurrent: isCurrent, kind: "weight")
+            // Tapping the number marks a warm-up (W), the way the set column works on paper.
+            Button { setDraft(id, offset, carry: false) { $0.isWarmup.toggle() } } label: {
+                setNumber(number, warmup: draft?.isWarmup == true)
+                    .frame(width: Row.number, height: Row.height, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(isCurrent ? AnyShapeStyle(progress) : AnyShapeStyle(.primary.opacity(0.5)))
+            .accessibilityLabel(draft?.isWarmup == true ? "워밍업 세트" : "세트 \(number + 1)")
+            .accessibilityHint(draft?.isWarmup == true ? "눌러서 본 세트로" : "눌러서 워밍업으로")
+            .accessibilityIdentifier("workout.setKind.\(id).\(offset)")
+            previousLabel(previous, number)
+            inputTile(WeightUnit.current.number(draft?.weight ?? 0), id: id, offset: offset, isCurrent: isCurrent, kind: "weight")
                 .frame(width: Row.weight)
             inputTile("\(draft?.reps ?? 0)", id: id, offset: offset, isCurrent: isCurrent, kind: "reps")
                 .frame(width: Row.reps)
@@ -399,12 +456,15 @@ struct ActiveWorkoutView: View {
         }
     }
 
-    private func previousLabel(_ previous: [WorkoutSet], _ index: Int, isRecord: Bool) -> some View {
-        HStack(spacing: 4) {
-            if isRecord { PRBadge() }
-            Text(prevText(previous, index)).font(.pg(size: 12)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.55)
+    private func setNumber(_ number: Int, warmup: Bool) -> some View {
+        Group {
+            if warmup { Text("W").font(.pg(size: 15, weight: .black)) } else { Text("\(number + 1)").font(PGFont.display(17)) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func previousLabel(_ previous: [WorkoutSet], _ index: Int) -> some View {
+        Text(prevText(previous, index)).font(.pg(size: 12)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.55)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func valueTile(_ text: Text, done: Bool) -> some View {
@@ -414,11 +474,13 @@ struct ActiveWorkoutView: View {
     }
 
     /// A planned row's weight or reps. Tap opens the ruler sheet; a vertical swipe changes the value
-    /// in place (2.5 kg or 1 rep per notch, with a tick each step).
+    /// in place (2.5 kg or 5 lb, or 1 rep per notch, with a tick each step). Weight is moved in the
+    /// user's unit and stored back as kg.
     private func inputTile(_ value: String, id: String, offset: Int, isCurrent: Bool, kind: String) -> some View {
         let isWeight = kind == "weight"
-        let step: Double = isWeight ? SetInputSheet.step : 1
-        let current = isWeight ? (plan(for: id)[safe: offset]?.weight ?? 0) : Double(plan(for: id)[safe: offset]?.reps ?? 1)
+        let unit = WeightUnit.current
+        let step: Double = isWeight ? unit.step : 1
+        let current = isWeight ? unit.display(plan(for: id)[safe: offset]?.weight ?? 0) : Double(plan(for: id)[safe: offset]?.reps ?? 1)
         return Text(value).font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
             .contentTransition(.numericText(value: current))
             .frame(maxWidth: .infinity).frame(height: Row.height)
@@ -432,12 +494,12 @@ struct ActiveWorkoutView: View {
                         swipeStart = start
                         let notches = (-drag.translation.height / 18).rounded()
                         let next = max(start + notches * step, isWeight ? 0 : 1)
-                        guard next != current else { return }
+                        guard abs(next - current) > 0.001 else { return }
                         selected = id
                         self.current[id] = offset
                         withAnimation(.snappy(duration: 0.15)) {
                             setDraft(id, offset) { draft in
-                                if isWeight { draft.weight = next } else { draft.reps = Int(next) }
+                                if isWeight { draft.weight = unit.kg(from: next) } else { draft.reps = Int(next) }
                             }
                         }
                     }
@@ -446,12 +508,12 @@ struct ActiveWorkoutView: View {
             .sensoryFeedback(.selection, trigger: current)
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(isWeight ? "무게 \(value)킬로" : "횟수 \(value)회")
+            .accessibilityLabel(isWeight ? "무게 \(value)\(unit.spoken)" : "횟수 \(value)회")
             .accessibilityHint("눌러서 바꾸기, 위아래로 쓸어서 조절")
             .accessibilityAdjustableAction { direction in
                 setDraft(id, offset) { draft in
                     let delta = direction == .increment ? step : -step
-                    if isWeight { draft.weight = max((draft.weight ?? 0) + delta, 0) } else { draft.reps = max((draft.reps ?? 1) + Int(delta), 1) }
+                    if isWeight { draft.weight = unit.kg(from: max(unit.display(draft.weight ?? 0) + delta, 0)) } else { draft.reps = max((draft.reps ?? 1) + Int(delta), 1) }
                 }
             }
             .accessibilityIdentifier(isCurrent ? "\(kind).tile.current" : "\(kind).tile.\(id).\(offset)")
@@ -480,33 +542,6 @@ struct ActiveWorkoutView: View {
                           set: { v in setDraft(id, offset) { $0.reps = max(v, 1) } }))
         .environment(\.theme, theme)
         .preferredColorScheme(theme.colorScheme)
-    }
-
-    // MARK: Sticker progress
-
-    /// The logo silhouette fills as the session's total climbs toward the next sticker tier, so the
-    /// reward is visible while there is still a set left to do.
-    @ViewBuilder
-    private func stickerProgress(_ workout: ActiveWorkout) -> some View {
-        let volume = workout.sets.reduce(0) { $0 + $1.volume }
-        if !workout.exerciseIDs.isEmpty, let next = store.stickerBook.nextTier(.session, after: volume) {
-            let first = store.stickerBook.nextTier(.session, after: 0) == next
-            HStack(spacing: 12) {
-                SilhouetteFill(progress: volume / next).frame(width: 24, height: 36)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(first ? "첫 스티커까지" : "더 무거운 스티커까지").font(.pg(size: 12, weight: .bold)).muted()
-                        Spacer()
-                        Text((next - volume).kgText).font(.pg(size: 13, weight: .black)).monospacedDigit()
-                            .contentTransition(.numericText(value: volume))
-                    }
-                    WaveTube(fraction: volume / next)
-                }
-            }
-            .animation(.snappy, value: volume)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("workout.stickerProgress")
-        }
     }
 
     // MARK: Progression
@@ -550,13 +585,13 @@ struct ActiveWorkoutView: View {
     private func prevText(_ previous: [WorkoutSet], _ index: Int) -> String {
         guard index < previous.count else { return "-" }
         let p = previous[index]
-        return "\(p.weight.formatted(.number.precision(.fractionLength(0...1))))kg × \(p.reps)"
+        return "\(p.weight.kgText) × \(p.reps)"
     }
 
     private func draftText(_ draft: SetDraft) -> String {
         // No history means a 0 kg draft; "0kg" would read as a logged weight.
         guard let weight = draft.weight, weight > 0 else { return "\(draft.reps ?? 0)회" }
-        return "\(weight.formatted(.number.precision(.fractionLength(0...1))))kg × \(draft.reps ?? 0)"
+        return "\(weight.kgText) × \(draft.reps ?? 0)"
     }
 
     // MARK: Dock
@@ -566,16 +601,23 @@ struct ActiveWorkoutView: View {
     @ViewBuilder
     private func dock(_ workout: ActiveWorkout) -> some View {
         if let id = focusedID(workout) {
-            Group {
-                if let rest {
-                    RestWave(timer: rest, fill: Color(hex: dockAccent), ink: Color(hex: theme.textHex(on: dockAccent)),
-                             onAdd: { adjustRest(15) }, onSkip: { self.rest = nil }, onDone: { self.rest = nil })
-                        .accessibilityIdentifier("restBar")
-                } else {
-                    primaryAction(id, workout: workout)
+            VStack(spacing: 8) {
+                if rest != nil, let setID = rpeSetID, workout.sets.contains(where: { $0.id == setID && $0.rpe == nil }) {
+                    rpePrompt(setID)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                Group {
+                    if let rest {
+                    RestWave(timer: rest, fill: Color(hex: dockAccent), ink: Color(hex: theme.textHex(on: dockAccent)),
+                             onAdjust: { adjustRest($0) }, onSkip: { self.rest = nil }, onDone: { self.rest = nil })
+                        .accessibilityIdentifier("restBar")
+                    } else {
+                        primaryAction(id, workout: workout)
+                    }
+                }
+                .transition(.opacity)
             }
-            .transition(.opacity)
+            .animation(.snappy, value: rpeSetID)
             .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
             .padding(.horizontal, PGMetric.screenPadding)
             .padding(.top, 8).padding(.bottom, 2)
@@ -586,6 +628,40 @@ struct ActiveWorkoutView: View {
             )
             .sensoryFeedback(.impact(weight: .light), trigger: setCount)
         }
+    }
+
+    /// During the rest, one optional tap for how hard the set just felt. It feeds next time's
+    /// suggestion and goes away once answered or dismissed.
+    private func rpePrompt(_ setID: UUID) -> some View {
+        HStack(spacing: 6) {
+            Text("방금 세트 RPE").font(.pg(size: 12, weight: .bold)).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            ForEach([7.0, 8, 9, 10], id: \.self) { value in
+                Button {
+                    store.setRPE(value, forSet: setID)
+                    rpeSetID = nil
+                } label: {
+                    Text(value.formatted(.number.precision(.fractionLength(0)))).font(.pg(size: 14, weight: .bold)).monospacedDigit()
+                        .frame(width: 38, height: 34)
+                        .background(.primary.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("RPE \(Int(value))")
+            }
+            Button { rpeSetID = nil } label: {
+                Image(systemName: "xmark").font(.pg(size: 11, weight: .bold)).frame(width: 28, height: 34).opacity(0.5)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("RPE 남기지 않기")
+        }
+        .sensoryFeedback(.selection, trigger: rpeSetID)
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 6)
+        .foregroundStyle(theme.text)
+        .background(theme.bg.opacity(0.96), in: Capsule())
+        .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("workout.rpePrompt")
     }
 
     @ViewBuilder
@@ -642,16 +718,23 @@ struct ActiveWorkoutView: View {
         guard done.count < total else { return [] }
         return (done.count..<total).map { index in
             let reference = index < previous.count ? previous[index] : (done.last ?? previous.last)
-            return SetDraft(weight: reference?.weight ?? 0, reps: target?.reps ?? reference?.reps ?? 10)
+            // Last time's warm-ups come back as warm-ups, with their own weight and reps.
+            let warmup = index < previous.count && previous[index].isWarmup
+            // A routine's target weight wins for working sets; otherwise last time's weight.
+            let weight = warmup ? reference?.weight : target?.weightKg ?? reference?.weight
+            return SetDraft(weight: weight ?? 0, reps: warmup ? reference?.reps ?? 10 : target?.reps ?? reference?.reps ?? 10,
+                            isWarmup: warmup)
         }
     }
 
-    private func setDraft(_ id: String, _ offset: Int, _ change: (inout SetDraft) -> Void) {
+    private func setDraft(_ id: String, _ offset: Int, carry: Bool = true, _ change: (inout SetDraft) -> Void) {
         var rows = plan(for: id)
         guard rows.indices.contains(offset) else { return }
         change(&rows[offset])
-        // A weight change carries to the sets after it, the way people actually load the bar.
-        for later in rows.indices where later > offset { rows[later].weight = rows[offset].weight }
+        // A weight change carries to the working sets after it, the way people actually load the bar.
+        if carry, !rows[offset].isWarmup {
+            for later in rows.indices where later > offset && !rows[later].isWarmup { rows[later].weight = rows[offset].weight }
+        }
         plans[id] = rows
     }
 
@@ -681,8 +764,9 @@ struct ActiveWorkoutView: View {
         var rows = plan(for: id)
         guard rows.indices.contains(offset) else { return }
         let draft = rows[offset]
-        guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1)) else { return }
+        guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup) else { return }
         lastLogged = set.id
+        rpeSetID = set.isWarmup ? nil : set.id
         Task { try? await Task.sleep(for: .milliseconds(60)); rippleTick += 1 }
         rows.remove(at: offset)
         plans[id] = rows
@@ -693,7 +777,7 @@ struct ActiveWorkoutView: View {
     /// Logs every remaining planned row of one exercise.
     private func completeExercise(_ id: String) {
         for draft in plan(for: id) {
-            _ = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1))
+            _ = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup)
         }
         plans[id] = []
         rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
@@ -703,7 +787,8 @@ struct ActiveWorkoutView: View {
     private func editSet(_ set: WorkoutSet) {
         var rows = plan(for: set.exerciseID)
         store.removeSet(id: set.id)
-        rows.insert(SetDraft(weight: set.weight, reps: set.reps), at: 0)
+        if rpeSetID == set.id { rpeSetID = nil }
+        rows.insert(SetDraft(weight: set.weight, reps: set.reps, isWarmup: set.isWarmup), at: 0)
         plans[set.exerciseID] = rows
         current[set.exerciseID] = 0
         selected = set.exerciseID
@@ -712,6 +797,16 @@ struct ActiveWorkoutView: View {
     /// Sets of the most recent finished session that included the exercise.
     private func previousSets(for id: String) -> [WorkoutSet] {
         store.sessions.lazy.map { $0.sets.filter { $0.exerciseID == id } }.first { !$0.isEmpty } ?? []
+    }
+
+    private func syncRestAlerts(_ timer: RestTimer?) {
+        guard let timer, let workout = store.activeWorkout, let id = focusedID(workout) else { return RestAlerts.clear() }
+        let pending = plan(for: id)
+        let next = pending.isEmpty
+            ? workout.exerciseIDs.first { $0 != id && !plan(for: $0).isEmpty }.flatMap { store.exercise(id: $0)?.displayName }.map { "다음 \($0)" } ?? "마지막 세트까지 끝"
+            : "\(workout.sets(for: id).count + 1)세트 다음"
+        RestAlerts.show(end: timer.end, exerciseName: store.exercise(id: id)?.displayName ?? id, nextLabel: next,
+                        routineName: workout.routineName ?? "자유 운동")
     }
 
     private func adjustRest(_ delta: TimeInterval) {
@@ -723,9 +818,9 @@ struct ActiveWorkoutView: View {
 
     /// Index of the set that beats every earlier session's best estimated 1RM for the exercise, if any.
     private func recordSetIndex(_ id: String, sets: [WorkoutSet]) -> Int? {
-        let analyzer = PersonalRecordAnalyzer(exercises: Dictionary(uniqueKeysWithValues: store.exercises.map { ($0.id, $0) }),
-                                              bodyweightKg: store.bodyCompositions.first?.weightKg)
-        guard let history = analyzer.records(for: store.sessions)[id]?.bestE1RM?.value else { return nil }
+        // Cached in the store: this runs on every redraw of the set table.
+        guard let history = store.personalRecords[id]?.bestE1RM?.value, !sets.isEmpty else { return nil }
+        let analyzer = PersonalRecordAnalyzer(exercises: ExerciseLibrary.byID, bodyweightKg: store.bodyCompositions.first?.weightKg)
         let scored = sets.enumerated().compactMap { i, s in analyzer.e1RM(of: s).map { (i, $0) } }
         guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 > history else { return nil }
         return best.0
@@ -827,15 +922,15 @@ private struct ProgressMark: View {
 }
 
 /// The set button turned rest timer: a capsule of water that drains as the rest runs out, with the
-/// time left, +15초 and 건너뛰기. The labels are drawn twice, once for the water and once for the
-/// drained part, so they read on both. Closes itself shortly after reaching zero.
+/// time left on the water and −15, +15 and 건너뛰기 as solid chips on top, so the moving edge never
+/// cuts through a button's label. Closes itself shortly after reaching zero.
 private struct RestWave: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let timer: ActiveWorkoutView.RestTimer
     let fill: Color
     let ink: Color
-    let onAdd: () -> Void
+    let onAdjust: (TimeInterval) -> Void
     let onSkip: () -> Void
     let onDone: () -> Void
 
@@ -868,14 +963,14 @@ private struct RestWave: View {
             .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
         }
         .overlay(alignment: .trailing) {
-            // Invisible hit targets over the drawn chips, so taps work whichever layer is on top.
-            HStack(spacing: 8) {
-                Button(action: onAdd) { Color.clear.frame(width: 64, height: 44).contentShape(Rectangle()) }
+            HStack(spacing: 6) {
+                chip("−15", width: 52) { onAdjust(-15) }
+                    .accessibilityLabel("휴식 15초 줄이기").accessibilityIdentifier("workout.subtractRest")
+                chip("+15", width: 52) { onAdjust(15) }
                     .accessibilityLabel("휴식 15초 더하기").accessibilityIdentifier("workout.addRest")
-                Button(action: onSkip) { Color.clear.frame(width: 80, height: 44).contentShape(Rectangle()) }
+                chip("건너뛰기", width: 76, action: onSkip)
                     .accessibilityLabel("휴식 건너뛰기").accessibilityIdentifier("workout.skipRest")
             }
-            .buttonStyle(.plain)
             .padding(.trailing, 10)
         }
         .accessibilityElement(children: .contain)
@@ -891,18 +986,22 @@ private struct RestWave: View {
                 Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
             }
             Spacer(minLength: 4)
-            chip("+15초", color: color).frame(width: 64)
-            chip("건너뛰기", color: color).frame(width: 80)
         }
         .foregroundStyle(color)
         .padding(.leading, 22).padding(.trailing, 10)
         .accessibilityHidden(true)
     }
 
-    private func chip(_ title: String, color: Color) -> some View {
-        Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize()
-            .frame(maxWidth: .infinity).frame(height: 40)
-            .background(color.opacity(0.14), in: Capsule())
+    /// Solid chip in the background color, readable over the water and the drained part alike.
+    private func chip(_ title: String, width: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize().monospacedDigit()
+                .frame(width: width, height: 40)
+                .foregroundStyle(theme.text)
+                .background(theme.bg.opacity(0.88), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     static func format(_ seconds: TimeInterval) -> String {

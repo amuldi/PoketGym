@@ -1,18 +1,24 @@
 import SwiftUI
 
-/// Sticker book: collections in book order (animals and dinosaurs first), each with progress.
+/// Sticker book: collections closest to their next title first, each with progress.
 struct StickerBookView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
-    @State private var sort: Sort = .book
+    @State private var sort: Sort = .nearly
 
-    enum Sort: Hashable { case book, owned }
+    enum Sort: Hashable { case nearly, owned, book }
 
     private var collections: [StickerCollection] {
         let owned = store.ownedStickerIDs
         switch sort {
-        case .book: return StickerCollections.all
+        case .nearly:
+            // Fewest stickers left to the next title first; finished collections go last.
+            return StickerCollections.all.sorted { a, b in
+                let left = { (c: StickerCollection) in c.isComplete(owned: owned) ? Int.max : c.nextGoal(owned) - c.ownedCount(owned) }
+                return left(a) < left(b)
+            }
         case .owned: return StickerCollections.all.sorted { $0.ownedCount(owned) > $1.ownedCount(owned) }
+        case .book: return StickerCollections.all
         }
     }
 
@@ -26,7 +32,7 @@ struct StickerBookView: View {
                 Text("\(progress.owned) / \(progress.total.formatted())").font(.pg(size: 14, weight: .bold)).monospacedDigit().muted()
             }
             .padding(.top, 4)
-            PGSegment(options: [(Sort.book, "기본"), (.owned, "많이 모은 순")], selection: $sort)
+            PGSegment(options: [(Sort.nearly, "거의 완성"), (.owned, "많이 모은 순"), (.book, "컬렉션 순")], selection: $sort)
             ForEach(collections) { collection in
                 NavigationLink { CollectionDetailView(collection: collection, store: store) } label: {
                     card(collection, owned: owned)
@@ -42,7 +48,7 @@ struct StickerBookView: View {
 
     private func card(_ collection: StickerCollection, owned: Set<String>) -> some View {
         let count = collection.ownedCount(owned)
-        let goal = collection.halfTitle != nil && count < collection.halfCount ? collection.halfCount : collection.stickerIDs.count
+        let goal = collection.nextGoal(owned)
         let shown = collection.stickerIDs.filter(owned.contains).prefix(4).compactMap { StickerCatalog.byID[$0] }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 7) {
@@ -52,8 +58,7 @@ struct StickerBookView: View {
                     Text("\(count) / \(collection.stickerIDs.count)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                 }
                 PGBar(fraction: Double(count) / Double(goal), onCard: true)
-                Text(count >= collection.stickerIDs.count ? collection.title : "다 모으면 \(collection.title)")
-                    .font(.pg(size: 11)).muted()
+                Text(collection.goalLine(owned)).font(.pg(size: 11)).muted()
             }
             ZStack {
                 if shown.isEmpty {
@@ -87,11 +92,11 @@ struct CollectionDetailView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(collection.name).font(.pg(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
-                PGNumber(value: "\(count) / \(collection.stickerIDs.count)", unit: nil, size: 16)
+                Text("\(count) / \(collection.stickerIDs.count)").font(.pg(size: 14, weight: .bold)).monospacedDigit().muted()
             }
             .padding(.top, 4)
-            PGBar(fraction: Double(count) / Double(max(collection.stickerIDs.count, 1)))
-            Text(count >= collection.stickerIDs.count ? collection.title : "다 모으면 \(collection.title)").font(.pg(size: 12)).muted()
+            PGBar(fraction: Double(count) / Double(collection.nextGoal(owned)))
+            Text(collection.goalLine(owned)).font(.pg(size: 12)).muted()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
                 ForEach(stickers) { sticker in
                     let isOwned = owned.contains(sticker.id)
@@ -100,11 +105,13 @@ struct CollectionDetailView: View {
                             StickerImage(sticker: sticker, locked: !isOwned)
                                 .frame(height: 92)
                                 .shadow(color: .black.opacity(isOwned ? 0.4 : 0), radius: 3, y: 2)
-                            Text(isOwned ? sticker.kg.kgText : " ").font(.pg(size: 11, weight: .bold)).monospacedDigit().muted()
+                            // Locked ones show their weight too, as a hint of what it takes.
+                            Text(sticker.kg.kgText).font(.pg(size: 11, weight: .bold)).monospacedDigit()
+                                .opacity(isOwned ? Theme.mutedOpacity : 0.35)
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isOwned ? "\(sticker.nameKo) \(sticker.kg.kgText)" : "잠긴 스티커")
+                    .accessibilityLabel(isOwned ? "\(sticker.nameKo) \(sticker.kg.kgText)" : "잠긴 스티커 \(sticker.kg.kgText)")
                 }
             }
             .padding(.top, 6)
@@ -116,6 +123,20 @@ struct CollectionDetailView: View {
             StickerDetailSheet(sticker: sticker, earned: store.firstEarnedDate(of: sticker.id))
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+    }
+}
+
+extension StickerCollection {
+    /// Stickers needed for the next title: half the set while the half title is still ahead, then all of it.
+    func nextGoal(_ owned: Set<String>) -> Int {
+        halfTitle != nil && ownedCount(owned) < halfCount ? halfCount : max(stickerIDs.count, 1)
+    }
+
+    /// "4종 모으면 칭호 발굴자", "7종 모두 모으면 칭호 레인저", or the title once complete.
+    func goalLine(_ owned: Set<String>) -> String {
+        if isComplete(owned: owned) { return "칭호 \(title) 받음" }
+        if let halfTitle, ownedCount(owned) < halfCount { return "\(halfCount)종 모으면 칭호 \(halfTitle)" }
+        return "\(stickerIDs.count)종 모두 모으면 칭호 \(title)"
     }
 }
 

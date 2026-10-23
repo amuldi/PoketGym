@@ -25,7 +25,24 @@ struct PostWorkoutView: View {
         #endif
     }
 
-    private var questions: [ConditionSurvey.Question] { ConditionSurvey.Question.allCases }
+    /// Two questions, three without the Health app: how hard it was, how the user felt, and last
+    /// night's sleep only when the watch did not already record it. 피로 is not asked separately;
+    /// it moved with 컨디션 in nearly every answer, so it is read off the condition answer.
+    private var questions: [ConditionSurvey.Question] {
+        [.effort, .condition] + (recordedSleep == nil ? [.sleep] : [])
+    }
+
+    /// Last night's sleep from the Health app as the survey's 1...5 scale, when there is one.
+    private var recordedSleep: Int? {
+        guard let hours = store.health?.latest?.sleepHours else { return nil }
+        switch hours {
+        case ..<4: return 1
+        case ..<5: return 2
+        case ..<6: return 3
+        case ..<7: return 4
+        default: return 5
+        }
+    }
 
     /// Every sticker earned, in the order the reveal shows them.
     private var awards: [StickerAward] {
@@ -46,7 +63,7 @@ struct PostWorkoutView: View {
                     .transition(.opacity)
             case .reveal(let index):
                 StickerRevealView(award: awards[index], position: index + 1, count: awards.count,
-                                  sessionKg: completion.session.volume) { next(after: index) }
+                                  sessionKg: completion.session.volume, onNext: { next(after: index) }, onSkipAll: { stage = .result })
                     .id(index)
                     .transition(.opacity)
             case .result:
@@ -61,7 +78,11 @@ struct PostWorkoutView: View {
 
     private func answer(_ value: Int) {
         answers.append(value)
-        guard let survey = ConditionSurvey(answers: answers) else { return }
+        guard answers.count == questions.count else { return }
+        let given = Dictionary(uniqueKeysWithValues: zip(questions, answers))
+        let condition = given[.condition] ?? 3
+        let survey = ConditionSurvey(effort: given[.effort] ?? 3, fatigue: 6 - condition, condition: condition,
+                                     sleep: given[.sleep] ?? recordedSleep ?? 3)
         store.submitSurvey(survey, for: completion.session.id)
         afterSurvey()
     }
@@ -93,14 +114,14 @@ private struct SurveyPage: View {
                 ForEach(0..<questions.count, id: \.self) { i in
                     Capsule().fill(i < answered ? theme.bgBar : theme.text.opacity(0.2)).frame(height: 5)
                 }
-                Button("건너뛰기", action: onSkip)
+                Button("설문 건너뛰기", action: onSkip)
                     .font(.pg(size: 13, weight: .bold)).opacity(0.7).padding(.leading, 12)
             }
             .padding(.top, 8)
             VStack(spacing: 14) {
                 mysterySticker
                 HStack {
-                    summary("총 무게", completion.session.volume.formatted(.number.precision(.fractionLength(0))), "kg")
+                    summary("총 무게", completion.session.volume.weightNumber, WeightUnit.current.symbol)
                     Spacer()
                     summary("세트", "\(completion.session.sets.count)", nil)
                     Spacer()
@@ -115,7 +136,6 @@ private struct SurveyPage: View {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     Button { onAnswer(index + 1) } label: {
                         HStack(spacing: 12) {
-                            Circle().fill(.primary).opacity(0.35).frame(width: 12, height: 12)
                             Text(option).font(.pg(size: 16, weight: .bold))
                             Spacer()
                         }
@@ -157,8 +177,12 @@ private struct SurveyPage: View {
                 }
             }
             .frame(height: 170)
-            Text(awards.isEmpty ? "오늘 운동 끝" : "답하면 스티커 \(awards.count)장이 공개돼요")
-                .font(.pg(size: 14, weight: .bold)).lineLimit(1)
+            // The stickers are already earned; the survey only sharpens next time's suggestions.
+            VStack(spacing: 3) {
+                Text(awards.isEmpty ? "오늘 운동 끝" : "스티커 \(awards.count)장을 받았어요").font(.pg(size: 14, weight: .bold))
+                Text("\(questions.count)가지만 답하면 다음 추천이 정확해져요").font(.pg(size: 12)).muted()
+            }
+            .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -185,12 +209,19 @@ private struct StickerPackView: View {
             VStack(spacing: 22) {
                 Text("오늘의 스티커 팩").font(PGFont.label).muted()
                 pack
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text("\(awards.count)장 들어 있어요").font(.pg(size: 18, weight: .bold))
-                    Text(bandsLine).font(.pg(size: 12)).muted()
+                    HStack(spacing: 6) {
+                        ForEach(bands, id: \.self) { band in
+                            Text(band.displayName).font(.pg(size: 11, weight: .bold))
+                                .padding(.horizontal, 9).padding(.vertical, 4)
+                                .background(.primary.opacity(0.1), in: Capsule())
+                        }
+                    }
+                    // Right under the pack, where the eyes already are.
+                    Text(torn ? " " : "눌러서 뜯기").font(.pg(size: 12)).muted().padding(.top, 10)
                 }
                 Spacer()
-                Text(torn ? " " : "눌러서 뜯기").font(.pg(size: 12)).muted().padding(.bottom, 30)
             }
             .padding(.top, 90)
         }
@@ -206,10 +237,10 @@ private struct StickerPackView: View {
         .accessibilityIdentifier("pack")
     }
 
-    /// "운동 1회 · 한 번에 든 무게 · 평생 누적" in reveal order.
-    private var bandsLine: String {
+    /// Where the stickers came from (운동 1회, 한 번에 든 무게, 주간 누적...), in reveal order.
+    private var bands: [StickerBook.Band] {
         var seen = Set<StickerBook.Band>()
-        return awards.map(\.band).filter { seen.insert($0).inserted }.map(\.displayName).joined(separator: "  ")
+        return awards.map(\.band).filter { seen.insert($0).inserted }
     }
 
     private var pack: some View {
@@ -281,6 +312,7 @@ private struct StickerRevealView: View {
     let count: Int
     let sessionKg: Double
     let onNext: () -> Void
+    let onSkipAll: () -> Void
 
     @State private var shownKg = 0.0
     @State private var popped = false
@@ -294,7 +326,14 @@ private struct StickerRevealView: View {
             RadialGradient(colors: [theme.accentColor.opacity(0.22), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 10, endRadius: 360)
                 .ignoresSafeArea()
             VStack(spacing: 6) {
-                Text("\(position) / \(count)").font(.pg(size: 11, weight: .medium, design: .monospaced)).muted()
+                if count > 1 {
+                    HStack(spacing: 6) {
+                        ForEach(1...count, id: \.self) { i in
+                            Circle().fill(.primary.opacity(i <= position ? 0.9 : 0.25)).frame(width: 6, height: 6)
+                        }
+                    }
+                    .accessibilityLabel("\(count)장 중 \(position)번째")
+                }
                 Text(Int(shownKg).formatted()).font(PGFont.display(46)).monospacedDigit()
                     .contentTransition(.numericText(value: shownKg))
                 Text("오늘 든 총 무게").font(PGFont.label).muted()
@@ -312,8 +351,14 @@ private struct StickerRevealView: View {
                 Text("NEW").font(PGFont.script(30)).foregroundStyle(theme.bgBar).opacity(named && award.isNew ? 1 : 0)
                 Text(award.phrase).font(.pg(size: 18, weight: .bold)).opacity(named ? 1 : 0).offset(y: named ? 0 : 8)
                 Spacer()
-                Text(finished ? (position == count ? "눌러서 결과 보기" : "눌러서 다음 스티커") : " ").font(.pg(size: 12)).muted()
-                    .padding(.bottom, 30)
+                VStack(spacing: 14) {
+                    Text(finished ? (position == count ? "눌러서 결과 보기" : "눌러서 다음 스티커") : "눌러서 공개").font(.pg(size: 13, weight: .semibold))
+                    if count > 1, position < count {
+                        Button("모두 건너뛰기", action: onSkipAll).font(.pg(size: 12)).muted()
+                            .accessibilityIdentifier("reveal.skipAll")
+                    }
+                }
+                .padding(.bottom, 30)
             }
             .padding(.top, 70)
         }
@@ -374,10 +419,6 @@ struct WorkoutResultView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { showingShare = true } label: { PGIconButtonLabel(systemName: "square.and.arrow.up") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("공유 카드 만들기")
-                    .accessibilityIdentifier("result.share")
                 Spacer()
                 Button { store.dismissCompletion() } label: {
                     Text("완료").font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.bgBar)
@@ -390,6 +431,10 @@ struct WorkoutResultView: View {
                 VStack(spacing: PGMetric.sectionGap) {
                     if let award = completion.award { hero(award) }
                     tiles
+                    // Named for what it makes, instead of a bare share icon in the corner.
+                    Button { showingShare = true } label: { Label("기록 카드 만들기", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(PGButtonStyle(kind: .secondary))
+                        .accessibilityIdentifier("result.share")
                     otherAwards
                     nextStickerCard
                     musclesCard
@@ -444,8 +489,15 @@ struct WorkoutResultView: View {
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("awardPhrase")
             MetaLine([completion.session.date.formatted(.ko.month().day().weekday(.wide))] + [completion.routineName].compactMap { $0 })
-            Text(lifted ? "위로 쓸어 올리면 오늘 달력에 붙어요" : "스티커를 길게 누르면 달력에 붙일 수 있어요")
-                .font(.pg(size: 11)).muted()
+            // A visible button for what was a hidden long-press; the gesture still works for those who find it.
+            Button { stick(award) } label: {
+                Label(lifted ? "위로 쓸어 올려도 붙어요" : "달력에 붙이기", systemImage: "calendar.badge.plus")
+                    .font(.pg(size: 12, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(.primary.opacity(0.1), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("result.stick")
         }
         .frame(maxWidth: .infinity)
     }
@@ -487,7 +539,7 @@ struct WorkoutResultView: View {
         return HStack(spacing: 0) {
             if minutes > 0 { tile("시간", value: "\(minutes)", unit: "분") }
             tile("세트", value: "\(session.sets.count)", unit: nil)
-            tile("총 무게", value: session.volume.formatted(.number.precision(.fractionLength(0))), unit: "kg")
+            tile("총 무게", value: session.volume.weightNumber, unit: WeightUnit.current.symbol)
         }
         .pgCard()
     }
@@ -503,16 +555,8 @@ struct WorkoutResultView: View {
     private var musclesCard: some View {
         let levels = MuscleIntensity.levels(loads: MuscleLoadCalculator().load(for: [completion.session]))
         return VStack(spacing: PGMetric.gap) {
-            HStack {
-                Text("오늘 쓴 근육").font(PGFont.section)
-                Spacer()
-                if let pr = completion.newRecords.first(where: { $0.kind == .e1RM }) {
-                    Text("\(store.exercise(id: pr.exerciseID)?.displayName ?? pr.exerciseID) PR \(pr.current.kgText)")
-                        .font(.pg(size: 11, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.primary.opacity(0.12), in: Capsule())
-                        .lineLimit(1)
-                }
-            }
+            // Records have their own card below; this one is only about the muscles.
+            Text("오늘 쓴 근육").font(PGFont.section).frame(maxWidth: .infinity, alignment: .leading)
             MuscleFigure(levels: levels, height: 150).frame(maxWidth: .infinity)
         }
         .pgCard()

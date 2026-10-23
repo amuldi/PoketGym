@@ -109,7 +109,8 @@ final class HomeStoreTests: XCTestCase {
         let p = StickerTitles.progress(of: collector, progress)
         XCTAssertEqual(p.fraction, 0.5, accuracy: 0.001)
         XCTAssertEqual(p.label, "5 / 10")
-        let week = StickerTitles.all().first { $0.name == "10톤의 사나이" }!
+        let week = StickerTitles.all().first { $0.name == "주간 10톤" }!
         XCTAssertEqual(StickerTitles.progress(of: week, progress).fraction, 0.5, accuracy: 0.001)
+        XCTAssertEqual(StickerTitles.progress(of: week, progress).label, "5.0 / 10톤")
     }
 }

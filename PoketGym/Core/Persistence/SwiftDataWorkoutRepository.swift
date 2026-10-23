@@ -47,7 +47,8 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
             Routine(id: record.id, name: record.name, items: record.exerciseIDs.enumerated().map { i, id in
                 RoutineItem(exerciseID: id,
                             sets: record.setCounts.indices.contains(i) ? record.setCounts[i] : RoutineItem.defaultSets,
-                            reps: record.repCounts.indices.contains(i) ? record.repCounts[i] : RoutineItem.defaultReps)
+                            reps: record.repCounts.indices.contains(i) ? record.repCounts[i] : RoutineItem.defaultReps,
+                            weightKg: record.targetWeights.indices.contains(i) && record.targetWeights[i] >= 0 ? record.targetWeights[i] : nil)
             })
         }
     }
@@ -127,6 +128,13 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
         try context.save()
     }
 
+    func saveCompletedSession(_ session: WorkoutSession) throws {
+        try deleteSessionRecords(id: session.id)
+        insertSession(id: session.id, date: session.date, isCompleted: true, routineName: nil,
+                      exerciseIDs: Self.orderedUnique(session.sets.map(\.exerciseID)), sets: session.sets)
+        try context.save()
+    }
+
     func deleteSession(id: UUID) throws {
         try deleteSessionRecords(id: id)
         try context.fetch(FetchDescriptor<ReviewRecord>(predicate: #Predicate { $0.sessionID == id })).forEach(context.delete)
@@ -141,11 +149,14 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
             existing.exerciseIDs = routine.exerciseIDs
             existing.setCounts = routine.items.map(\.sets)
             existing.repCounts = routine.items.map(\.reps)
+            existing.targetWeights = Self.targetWeights(routine)
         } else {
             let all = try context.fetch(FetchDescriptor<RoutineRecord>())
             let next = (all.map(\.sortIndex).max() ?? -1) + 1
-            context.insert(RoutineRecord(id: id, name: routine.name, exerciseIDs: routine.exerciseIDs, sortIndex: next,
-                                         setCounts: routine.items.map(\.sets), repCounts: routine.items.map(\.reps)))
+            let record = RoutineRecord(id: id, name: routine.name, exerciseIDs: routine.exerciseIDs, sortIndex: next,
+                                       setCounts: routine.items.map(\.sets), repCounts: routine.items.map(\.reps))
+            record.targetWeights = Self.targetWeights(routine)
+            context.insert(record)
         }
         try context.save()
     }
@@ -183,6 +194,8 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
         for (index, set) in sets.enumerated() {
             let setRecord = SetRecord(id: set.id, exerciseID: set.exerciseID, weight: set.weight,
                                       reps: set.reps, date: set.date, order: index)
+            setRecord.isWarmup = set.isWarmup
+            setRecord.rpe = set.rpe
             context.insert(setRecord)
             record.sets.append(setRecord)
         }
@@ -200,13 +213,16 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
 
     private static func domainSets(_ record: SessionRecord) -> [WorkoutSet] {
         record.sets.sorted { $0.order < $1.order }.map {
-            WorkoutSet(id: $0.id, exerciseID: $0.exerciseID, weight: $0.weight, reps: $0.reps, date: $0.date)
+            WorkoutSet(id: $0.id, exerciseID: $0.exerciseID, weight: $0.weight, reps: $0.reps, date: $0.date,
+                       isWarmup: $0.isWarmup, rpe: $0.rpe)
         }
     }
 
     private static func session(_ record: SessionRecord) -> WorkoutSession {
         WorkoutSession(id: record.id, date: record.date, sets: domainSets(record))
     }
+
+    private static func targetWeights(_ routine: Routine) -> [Double] { routine.items.map { $0.weightKg ?? -1 } }
 
     private static func orderedUnique(_ ids: [String]) -> [String] {
         var seen = Set<String>()

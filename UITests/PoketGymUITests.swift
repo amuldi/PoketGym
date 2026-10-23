@@ -44,7 +44,7 @@ final class PoketGymUITests: XCTestCase {
         app.buttons["workout.addExercise"].tap()
         app.searchFields.firstMatch.tap()
         app.searchFields.firstMatch.typeText("barbell full squat")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "바벨 풀 스쿼트")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "바벨 스쿼트")).firstMatch.tap()
 
         // Weight and reps are set in the ruler sheet that opens from the row.
         let weightTile = app.buttons["weight.tile.current"]
@@ -73,9 +73,9 @@ final class PoketGymUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["오늘 운동, 얼마나 힘들었나요?"].waitForExistence(timeout: 5))
         screenshot(app, "survey")
         app.buttons["힘들었어요"].tap()
-        app.buttons["괜찮았어요"].tap()
         app.buttons["좋음"].tap()
-        app.buttons["6~7시간"].tap()
+        // Sleep is asked only when the Health app has no record of last night.
+        if app.buttons["6~7시간"].waitForExistence(timeout: 2) { app.buttons["6~7시간"].tap() }
 
         let pack = app.descendants(matching: .any)["pack"]
         if pack.waitForExistence(timeout: 5) {

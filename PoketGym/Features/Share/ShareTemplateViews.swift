@@ -5,7 +5,9 @@ import SwiftUI
 
 private let ko = Locale(identifier: "ko_KR")
 
-private func kgText(_ kg: Double) -> String { kg.formatted(.number.precision(.fractionLength(0))) }
+/// A kg total as a whole number in the user's unit; the card prints the unit next to it.
+private func kgText(_ kg: Double) -> String { WeightUnit.current.display(kg).formatted(.number.precision(.fractionLength(0))) }
+private var unitMark: String { WeightUnit.current.symbol }
 
 /// Small letter-spaced label, the editorial touch used across the templates.
 struct ShareLabel: View {
@@ -26,7 +28,7 @@ struct ShareStatsStrip: View {
         VStack(spacing: w * 0.03) {
             Rectangle().fill(ink.opacity(0.5)).frame(height: 1)
             HStack(spacing: 0) {
-                cell("총 무게", kgText(content.volumeKg), "kg")
+                cell("총 무게", kgText(content.volumeKg), unitMark)
                 divider
                 if let minutes = content.minutes {
                     cell("시간", "\(minutes)", "분")
@@ -71,7 +73,7 @@ struct ShareBigNumber: View {
             HStack {
                 Text(content.volumeLabel).font(.system(size: w * 0.04, weight: .heavy))
                 Spacer()
-                Text("KG").font(PGFont.display(w * 0.06))
+                Text(unitMark.uppercased()).font(PGFont.display(w * 0.06))
             }
             .frame(width: w * 0.86)
         }
@@ -96,7 +98,7 @@ struct ShareReceipt: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(line.name).lineLimit(1)
                         Spacer(minLength: w * 0.02)
-                        Text("\(kgText(line.kg))kg").lineLimit(1).fixedSize()
+                        Text("\(kgText(line.kg))\(unitMark)").lineLimit(1).fixedSize()
                     }
                     .font(.system(size: w * 0.03, weight: .semibold, design: .monospaced))
                     Text(line.sets.isEmpty ? line.detail : line.sets).font(.system(size: w * 0.024, design: .monospaced)).opacity(0.6).lineLimit(1)
@@ -113,7 +115,7 @@ struct ShareReceipt: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("TOTAL").font(.system(size: w * 0.042, weight: .black, design: .monospaced))
                 Spacer()
-                Text("\(kgText(content.volumeKg))kg").font(.system(size: w * 0.05, weight: .black, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(kgText(content.volumeKg))\(unitMark)").font(.system(size: w * 0.05, weight: .black, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
             }
             dashes
             ShareBarcode(seed: Int(content.volumeKg) &+ content.issue).frame(height: w * 0.07)
@@ -230,7 +232,7 @@ struct ShareCoverLines: View {
             ShareLabel(text: content.headline, w: w)
             HStack(alignment: .firstTextBaseline, spacing: w * 0.01) {
                 Text(kgText(content.volumeKg)).font(PGFont.display(w * 0.11)).lineLimit(1).minimumScaleFactor(0.5)
-                Text("KG").font(PGFont.display(w * 0.045))
+                Text(unitMark.uppercased()).font(PGFont.display(w * 0.045))
             }
             Rectangle().fill(ink).frame(width: w * 0.12, height: 3)
             ForEach(content.lines.prefix(3)) { line in
@@ -263,7 +265,7 @@ struct SharePolaroid: View {
             .frame(width: w * 0.66, height: w * 0.8)
             .clipped()
             VStack(spacing: w * 0.004) {
-                Text("\(kgText(content.volumeKg))kg 들었다").font(PGFont.script(w * 0.062)).lineLimit(1).minimumScaleFactor(0.5)
+                Text("\(kgText(content.volumeKg))\(unitMark) 들었다").font(PGFont.script(w * 0.062)).lineLimit(1).minimumScaleFactor(0.5)
                 Text(content.dateText).font(PGFont.script(w * 0.036)).opacity(0.7).lineLimit(1)
             }
             .foregroundStyle(Color(white: 0.1))
@@ -306,13 +308,13 @@ struct ShareClassicHeader: View {
             .lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: w * 0.015) {
                 Text(kgText(content.volumeKg)).font(PGFont.display(w * 0.2)).lineLimit(1).minimumScaleFactor(0.4)
-                Text("KG").font(PGFont.display(w * 0.06))
+                Text(unitMark.uppercased()).font(PGFont.display(w * 0.06))
             }
             HStack(spacing: w * 0.05) {
                 if let minutes = content.minutes { stat("\(minutes)", "분") }
                 stat(content.setCount.formatted(), "세트")
                 stat("\(content.exerciseCount)", "종목")
-                if content.isSummary { stat("\(content.issue)", "회") }
+                if content.isSummary { stat("\(content.issue)", "번 운동") }
             }
         }
         .frame(width: w * 0.86, alignment: .leading)
@@ -333,7 +335,8 @@ struct ShareWorkoutLog: View {
     let content: ShareContent
     let w: CGFloat
     let ink: Color
-    private let limit = 6
+    /// Four rows keep the list clear of the logo at the bottom of the card.
+    private let limit = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: w * 0.022) {
