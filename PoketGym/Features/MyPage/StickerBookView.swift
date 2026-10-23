@@ -23,7 +23,7 @@ struct StickerBookView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("도감").font(PGFont.question)
                 Spacer()
-                Text("\(progress.owned) / \(progress.total.formatted())").font(.system(size: 14, weight: .bold)).monospacedDigit().muted()
+                Text("\(progress.owned) / \(progress.total.formatted())").font(.pg(size: 14, weight: .bold)).monospacedDigit().muted()
             }
             .padding(.top, 4)
             PGSegment(options: [(Sort.book, "기본"), (.owned, "많이 모은 순")], selection: $sort)
@@ -49,11 +49,11 @@ struct StickerBookView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(collection.name).font(PGFont.title).lineLimit(1)
                     Spacer()
-                    Text("\(count) / \(collection.stickerIDs.count)").font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
+                    Text("\(count) / \(collection.stickerIDs.count)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                 }
                 PGBar(fraction: Double(count) / Double(goal), onCard: true)
                 Text(count >= collection.stickerIDs.count ? collection.title : "다 모으면 \(collection.title)")
-                    .font(.system(size: 11)).muted()
+                    .font(.pg(size: 11)).muted()
             }
             ZStack {
                 if shown.isEmpty {
@@ -85,13 +85,13 @@ struct CollectionDetailView: View {
         let count = collection.ownedCount(owned)
         PGScreen {
             HStack(alignment: .firstTextBaseline) {
-                Text(collection.name).font(.system(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(collection.name).font(.pg(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 PGNumber(value: "\(count) / \(collection.stickerIDs.count)", unit: nil, size: 16)
             }
             .padding(.top, 4)
             PGBar(fraction: Double(count) / Double(max(collection.stickerIDs.count, 1)))
-            Text(count >= collection.stickerIDs.count ? collection.title : "다 모으면 \(collection.title)").font(.system(size: 12)).muted()
+            Text(count >= collection.stickerIDs.count ? collection.title : "다 모으면 \(collection.title)").font(.pg(size: 12)).muted()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
                 ForEach(stickers) { sticker in
                     let isOwned = owned.contains(sticker.id)
@@ -100,7 +100,7 @@ struct CollectionDetailView: View {
                             StickerImage(sticker: sticker, locked: !isOwned)
                                 .frame(height: 92)
                                 .shadow(color: .black.opacity(isOwned ? 0.4 : 0), radius: 3, y: 2)
-                            Text(isOwned ? sticker.kg.kgText : " ").font(.system(size: 11, weight: .bold)).monospacedDigit().muted()
+                            Text(isOwned ? sticker.kg.kgText : " ").font(.pg(size: 11, weight: .bold)).monospacedDigit().muted()
                         }
                     }
                     .buttonStyle(.plain)
@@ -132,12 +132,12 @@ struct StickerDetailSheet: View {
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 5)
             Text(sticker.trivia ?? sticker.weightNote).font(PGFont.caption).muted().multilineTextAlignment(.center)
             HStack {
-                Text("무게").font(.system(size: 13)).muted()
+                Text("무게").font(.pg(size: 13)).muted()
                 Spacer()
-                Text(sticker.kg.kgText).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                Text(sticker.kg.kgText).font(.pg(size: 13, weight: .bold)).monospacedDigit()
                 if let earned {
                     Spacer().frame(width: 12)
-                    Text(earned.formatted(.ko.month().day())).font(.system(size: 13, weight: .bold))
+                    Text(earned.formatted(.ko.month().day())).font(.pg(size: 13, weight: .bold))
                 }
             }
             .padding(.vertical, 10)
@@ -149,7 +149,7 @@ struct StickerDetailSheet: View {
                 Text(sticker.isIllustration ? "직접 그린 일러스트" : sticker.credit.artist).lineLimit(1)
                 if !sticker.isIllustration { Text(sticker.credit.license); Text("배경 제거") }
             }
-            .font(.system(size: 10.5)).muted()
+            .font(.pg(size: 10.5)).muted()
         }
         .padding(.horizontal, PGMetric.screenPadding).padding(.bottom, 16)
         .frame(maxWidth: .infinity)

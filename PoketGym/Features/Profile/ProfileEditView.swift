@@ -18,14 +18,14 @@ struct ProfileEditView: View {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
                         ZStack(alignment: .bottomTrailing) {
                             ProfileAvatar(size: 120)
-                            Image(systemName: "camera.fill").font(.system(size: 14, weight: .bold))
+                            Image(systemName: "camera.fill").font(.pg(size: 14, weight: .bold))
                                 .frame(width: 36, height: 36)
                                 .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
                         }
                     }
                     .accessibilityLabel("프로필 사진 바꾸기")
                     if profile.photo != nil {
-                        Button("사진 지우기") { profile.setPhoto(nil) }.font(.system(size: 13, weight: .bold)).muted()
+                        Button("사진 지우기") { profile.setPhoto(nil) }.font(.pg(size: 13, weight: .bold)).muted()
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("이름").font(PGFont.label).muted()

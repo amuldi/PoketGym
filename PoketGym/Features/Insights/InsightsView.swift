@@ -19,7 +19,7 @@ struct InsightsView: View {
                 case .health: HealthPage(store: store)
                 case .body: BodyPage(store: store)
                 }
-                Text("추정치이며 의학적 조언이 아닙니다").font(.system(size: 11)).muted()
+                Text("추정치이며 의학적 조언이 아닙니다").font(.pg(size: 11)).muted()
                     .frame(maxWidth: .infinity).padding(.top, 4)
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -92,9 +92,9 @@ private struct TodayPage: View {
                         ForEach(recovering.prefix(4)) { r in
                             VStack(spacing: 5) {
                                 HStack {
-                                    Text(r.muscle.displayName).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                                    Text(r.muscle.displayName).font(.pg(size: 12, weight: .bold)).lineLimit(1)
                                     Spacer(minLength: 6)
-                                    Text(RecoveryMapCard.percent(r.readiness)).font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
+                                    Text(RecoveryMapCard.percent(r.readiness)).font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                                 }
                                 PGBlockBar(fraction: r.readiness, color: Color(hex: r.status.hex))
                             }
@@ -175,8 +175,8 @@ private struct TrainingPage: View {
                 }
                 Spacer()
                 if lastWeekVolume > 0 {
-                    Text("지난주 \(InsightsView.signedPercent(total / lastWeekVolume - 1))")
-                        .font(.system(size: 11, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 5)
+                    Text("직전 7일 대비 \(InsightsView.signedPercent(total / lastWeekVolume - 1))")
+                        .font(.pg(size: 11, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 5)
                         .background(.primary.opacity(0.12), in: Capsule())
                 }
             }
@@ -187,7 +187,7 @@ private struct TrainingPage: View {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(i == today ? theme.cardBar : Color.primary.opacity(0.22))
                             .frame(height: max(92 * days[i] / top, 5))
-                        Text(["일", "월", "화", "수", "목", "금", "토"][calendar.component(.weekday, from: dayVolumes[i].date) - 1]).font(.system(size: 10, weight: .bold)).opacity(i == today ? 1 : 0.6)
+                        Text(["일", "월", "화", "수", "목", "금", "토"][calendar.component(.weekday, from: dayVolumes[i].date) - 1]).font(.pg(size: 10, weight: .bold)).opacity(i == today ? 1 : 0.6)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -215,11 +215,11 @@ private struct TrainingPage: View {
                 let names = c.kind.displayName.components(separatedBy: " / ")
                 VStack(spacing: 5) {
                     HStack {
-                        Text(names.first ?? "").font(.system(size: 12, weight: .bold))
+                        Text(names.first ?? "").font(.pg(size: 12, weight: .bold))
                         Spacer()
-                        Text("\(Int((share * 100).rounded())) : \(100 - Int((share * 100).rounded()))").font(.system(size: 12)).monospacedDigit().muted()
+                        Text("\(Int((share * 100).rounded())) : \(100 - Int((share * 100).rounded()))").font(.pg(size: 12)).monospacedDigit().muted()
                         Spacer()
-                        Text(names.last ?? "").font(.system(size: 12, weight: .bold))
+                        Text(names.last ?? "").font(.pg(size: 12, weight: .bold))
                     }
                     PGBlockBar(fraction: share, color: theme.cardBar)
                 }
@@ -245,7 +245,7 @@ private struct TrainingPage: View {
                 MuscleFigure(levels: Dictionary(uniqueKeysWithValues: weakMuscles.map { ($0, MuscleIntensity.moderate) }), sides: [.front, .back], height: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(weakName) 운동이 부족해요").font(PGFont.bodyBold)
-                    if let pick { Text("\(pick.displayName) 추천").font(.system(size: 12)).muted().lineLimit(1) }
+                    if let pick { Text("\(pick.displayName) 추천").font(.pg(size: 12)).muted().lineLimit(1) }
                 }
                 Spacer()
             }
@@ -288,7 +288,7 @@ private struct BodyPage: View {
                     ForEach([MuscleIntensity.low, .moderate, .high], id: \.self) { level in
                         HStack(spacing: 5) {
                             Capsule().fill(theme.heat).opacity(MuscleFigure.opacity(level) + 0.1).frame(width: 22, height: 8)
-                            Text(level.displayName).font(.system(size: 11, weight: .bold))
+                            Text(level.displayName).font(.pg(size: 11, weight: .bold))
                         }
                     }
                 }
@@ -310,17 +310,17 @@ private struct BodyPage: View {
             if trends.sampleCount >= ConditionAnalyzer.minSamplesForTrends {
                 ForEach(trends.buckets) { b in
                     HStack {
-                        Text("\(b.label)  \(b.count)회").font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.85)
+                        Text("\(b.label)  \(b.count)회").font(.pg(size: 14)).lineLimit(1).minimumScaleFactor(0.85)
                         Spacer()
-                        Text(b.meanStrengthChange.map { abs($0) < 0.0005 ? "변화 없음" : InsightsView.signedPercent($0) } ?? "-").font(.system(size: 14, weight: .bold)).monospacedDigit()
+                        Text(b.meanStrengthChange.map { abs($0) < 0.0005 ? "변화 없음" : InsightsView.signedPercent($0) } ?? "-").font(.pg(size: 14, weight: .bold)).monospacedDigit()
                     }
                 }
                 if let r = trends.readinessCorrelation {
-                    Text(Self.correlationText(r)).font(.system(size: 13, weight: .bold)).padding(.top, 4)
+                    Text(Self.correlationText(r)).font(.pg(size: 13, weight: .bold)).padding(.top, 4)
                 }
             } else {
                 Text("설문에 \(trends.sampleCount)번 답했어요. \(ConditionAnalyzer.minSamplesForTrends)번이 되면 컨디션별 기록 변화를 보여 드려요.")
-                    .font(.system(size: 13)).muted()
+                    .font(.pg(size: 13)).muted()
             }
         }
         .pgCard()

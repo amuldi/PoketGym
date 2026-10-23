@@ -17,7 +17,7 @@ struct TitlesView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("칭호").font(PGFont.question)
                 Spacer()
-                Text("\(earnedIDs.count) / \(titles.count)").font(.system(size: 14, weight: .bold)).monospacedDigit().muted()
+                Text("\(earnedIDs.count) / \(titles.count)").font(.pg(size: 14, weight: .bold)).monospacedDigit().muted()
             }
             .padding(.top, 4)
             VStack(alignment: .leading, spacing: 10) {
@@ -36,12 +36,12 @@ struct TitlesView: View {
                     ForEach(locked.prefix(3), id: \.0.id) { title, p in
                         VStack(spacing: 5) {
                             HStack {
-                                Text(title.name).font(.system(size: 15, weight: .bold))
+                                Text(title.name).font(.pg(size: 15, weight: .bold))
                                 Spacer()
-                                Text(p.label).font(.system(size: 12, weight: .bold)).monospacedDigit().muted()
+                                Text(p.label).font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                             }
                             PGBar(fraction: p.fraction, onCard: true)
-                            Text(title.requirement).font(.system(size: 11)).muted().frame(maxWidth: .infinity, alignment: .leading)
+                            Text(title.requirement).font(.pg(size: 11)).muted().frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -50,9 +50,9 @@ struct TitlesView: View {
                 if locked.count > 3 {
                     Button { withAnimation(.snappy) { showLocked.toggle() } } label: {
                         HStack {
-                            Text("잠긴 칭호 \(locked.count - 3)개").font(.system(size: 14, weight: .bold))
+                            Text("잠긴 칭호 \(locked.count - 3)개").font(.pg(size: 14, weight: .bold))
                             Spacer()
-                            Image(systemName: "chevron.down").rotationEffect(.degrees(showLocked ? 180 : 0)).font(.system(size: 12, weight: .bold)).opacity(0.5)
+                            Image(systemName: "chevron.down").rotationEffect(.degrees(showLocked ? 180 : 0)).font(.pg(size: 12, weight: .bold)).opacity(0.5)
                         }
                         .padding(.horizontal, 6).frame(minHeight: 44)
                     }
@@ -60,9 +60,9 @@ struct TitlesView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(locked.dropFirst(3)), id: \.0.id) { title, _ in
                                 HStack {
-                                    Text(title.name).font(.system(size: 14, weight: .bold))
+                                    Text(title.name).font(.pg(size: 14, weight: .bold))
                                     Spacer()
-                                    Text(title.requirement).font(.system(size: 11)).muted().lineLimit(1)
+                                    Text(title.requirement).font(.pg(size: 11)).muted().lineLimit(1)
                                 }
                                 .frame(minHeight: 38)
                             }

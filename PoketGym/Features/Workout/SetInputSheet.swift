@@ -30,7 +30,7 @@ struct SetInputSheet: View {
                     if isBarbell { PlateLoadingView(weight: weight) }
                     repsSection
                     Button { typing = nil; dismiss() } label: {
-                        Text("완료").font(.system(size: 17, weight: .black))
+                        Text("완료").font(.pg(size: 17, weight: .black))
                             .frame(maxWidth: .infinity).frame(height: 56)
                             .foregroundStyle(theme.onAccent)
                             .background(theme.accentColor, in: Capsule())
@@ -74,7 +74,7 @@ struct SetInputSheet: View {
     private var header: some View {
         VStack(spacing: 2) {
             Text(title).font(PGFont.title)
-            Text(exerciseName).font(.system(size: 13)).lineLimit(1).muted()
+            Text(exerciseName).font(.pg(size: 13)).lineLimit(1).muted()
         }
         .frame(maxWidth: .infinity)
     }
@@ -90,7 +90,7 @@ struct SetInputSheet: View {
                     .fixedSize()
                     .accessibilityLabel("무게")
                     .accessibilityIdentifier("weight.current")
-                Text("kg").font(.system(size: 18, weight: .bold)).muted()
+                Text("kg").font(.pg(size: 18, weight: .bold)).muted()
             }
             WeightRuler(value: $weight, step: Self.step)
             HStack(spacing: 8) {
@@ -111,7 +111,7 @@ struct SetInputSheet: View {
 
     private var repsSection: some View {
         HStack(spacing: 12) {
-            Text("횟수").font(.system(size: 13, weight: .bold)).muted()
+            Text("횟수").font(.pg(size: 13, weight: .bold)).muted()
             Spacer()
             roundButton("minus") { reps = max(reps - 1, 1) }.accessibilityLabel("횟수 1 빼기")
             TextField("\(reps)", text: $repsText)
@@ -130,7 +130,7 @@ struct SetInputSheet: View {
 
     private func chip(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+            Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize()
                 .padding(.horizontal, 12).frame(height: 36)
                 .overlay(Capsule().strokeBorder(.primary.opacity(0.6), lineWidth: 1.5))
                 .contentShape(Capsule())
@@ -140,7 +140,7 @@ struct SetInputSheet: View {
 
     private func roundButton(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .black))
+            Image(systemName: symbol).font(.pg(size: 17, weight: .black))
                 .frame(width: 48, height: 48)
                 .background(.primary.opacity(0.12), in: Circle())
                 .contentShape(Circle())
@@ -186,7 +186,7 @@ struct WeightRuler: View {
                 context.fill(Path(roundedRect: CGRect(x: x - 1, y: 6, width: 2, height: height), cornerRadius: 1), with: .foreground)
                 if major {
                     context.opacity = 0.7
-                    context.draw(Text("\(Int(tickValue))").font(.system(size: 10, weight: .bold)), at: CGPoint(x: x, y: 44))
+                    context.draw(Text("\(Int(tickValue))").font(.pg(size: 10, weight: .bold)), at: CGPoint(x: x, y: 44))
                 }
             }
         }
@@ -233,11 +233,11 @@ struct PlateLoadingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("원판 (한쪽)").font(.system(size: 12, weight: .bold)).muted()
+                Text("원판 (한쪽)").font(.pg(size: 12, weight: .bold)).muted()
                 Spacer()
                 if let loading = calculator.loading(for: weight) {
                     Text(loading.perSide.isEmpty ? "빈 바 20kg" : "바 20kg + 한쪽 \(SetInputSheet.format(loading.perSide.reduce(0, +)))kg")
-                        .font(.system(size: 12, weight: .bold)).monospacedDigit()
+                        .font(.pg(size: 12, weight: .bold)).monospacedDigit()
                 }
             }
             if let loading = calculator.loading(for: weight) {
@@ -250,7 +250,7 @@ struct PlateLoadingView: View {
                                 .fill(Color(hex: Self.color(plate)))
                                 .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 1))
                                 .frame(width: plate >= 10 ? 13 : 10, height: Self.height(plate))
-                            Text(SetInputSheet.format(plate)).font(.system(size: 9, weight: .bold)).monospacedDigit().fixedSize()
+                            Text(SetInputSheet.format(plate)).font(.pg(size: 9, weight: .bold)).monospacedDigit().fixedSize()
                         }
                     }
                     Rectangle().fill(.primary.opacity(0.55)).frame(height: 10).frame(maxWidth: 60)
@@ -260,10 +260,10 @@ struct PlateLoadingView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(loading.perSide.isEmpty ? "원판 없음" : "한쪽 원판 " + loading.perSide.map { "\(SetInputSheet.format($0))킬로" }.joined(separator: ", "))
                 if !loading.isExact {
-                    Text("\(SetInputSheet.format(loading.shortKg))kg는 원판으로 맞출 수 없어요").font(.system(size: 11)).muted()
+                    Text("\(SetInputSheet.format(loading.shortKg))kg는 원판으로 맞출 수 없어요").font(.pg(size: 11)).muted()
                 }
             } else {
-                Text("빈 바(20kg)보다 가벼워요").font(.system(size: 12)).muted()
+                Text("빈 바(20kg)보다 가벼워요").font(.pg(size: 12)).muted()
             }
         }
         .padding(12)

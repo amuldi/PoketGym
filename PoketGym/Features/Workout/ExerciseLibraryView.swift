@@ -21,8 +21,8 @@ private struct ExerciseRow: View {
         HStack(spacing: 12) {
             MuscleFigure(levels: exercise.thumbnailLevels, sides: exercise.figureSides, height: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text(exercise.displayName).font(.system(size: 15, weight: .bold)).lineLimit(1)
-                Text(exercise.muscleSummary).font(.system(size: 12)).opacity(0.6).lineLimit(1)
+                Text(exercise.displayName).font(.pg(size: 15, weight: .bold)).lineLimit(1)
+                Text(exercise.muscleSummary).font(.pg(size: 12)).opacity(0.6).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -54,7 +54,7 @@ struct BodyPartChips: View {
             HStack(spacing: 8) {
                 ForEach(BodyPart.allCases) { part in
                     Button { withAnimation(.snappy) { selection = part } } label: {
-                        Text(part.rawValue).font(.system(size: 14, weight: .bold)).lineLimit(1).fixedSize()
+                        Text(part.rawValue).font(.pg(size: 14, weight: .bold)).lineLimit(1).fixedSize()
                             .padding(.horizontal, 16).frame(height: 36)
                             .foregroundStyle(selection == part ? theme.onAccent : theme.text)
                             .background(selection == part ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Capsule())
@@ -104,7 +104,7 @@ struct ExerciseDetailView: View {
         PGScreen {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(exercise.displayName).font(.system(size: 24, weight: .bold)).lineLimit(3)
+                    Text(exercise.displayName).font(.pg(size: 24, weight: .bold)).lineLimit(3)
                     if !exercise.typeSummary.isEmpty { MetaLine([exercise.typeSummary]) }
                 }
                 Spacer()
@@ -119,7 +119,7 @@ struct ExerciseDetailView: View {
             }
             .pgCard()
             Text("운동 데이터셋의 주동근과 보조근을 바탕으로 한 추정 가중치입니다. 실제 근활성도 측정값이 아닙니다.")
-                .font(.system(size: 11)).muted()
+                .font(.pg(size: 11)).muted()
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)

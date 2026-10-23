@@ -30,7 +30,7 @@ struct StartSheet: View {
                             ExerciseLibraryView(exercises: store.exercises)
                         } label: {
                             HStack { Text("운동 라이브러리"); Spacer(); PGChevron() }
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.pg(size: 14, weight: .semibold))
                                 .padding(.horizontal, 6).frame(minHeight: 44)
                         }
                         .accessibilityIdentifier("start.library")
@@ -55,7 +55,7 @@ struct StartSheet: View {
         HStack(spacing: 12) {
             MuscleFigure(levels: store.muscleLevels(for: routine), sides: [.front], height: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text(routine.name).font(.system(size: 15, weight: .bold))
+                Text(routine.name).font(.pg(size: 15, weight: .bold))
                 MetaLine(["\(routine.exerciseIDs.count)종목"])
             }
             Spacer()
