@@ -467,6 +467,7 @@ struct WorkoutResultView: View {
     @State private var lifted = false
     @State private var drag: CGSize = .zero
     @State private var flying = false
+    @AppStorage("resultDetailsExpanded") private var detailsExpanded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -479,26 +480,22 @@ struct WorkoutResultView: View {
                 .accessibilityIdentifier("result.done")
             }
             .padding(.horizontal, PGMetric.screenPadding)
+            // The first screen holds the sticker, the numbers, the best record and the next step;
+            // the rest waits behind one folded row.
+            let advice = self.advice
             ScrollView {
                 VStack(spacing: PGMetric.sectionGap) {
                     if let award = heroAward { hero(award) }
-                    tiles
-                    // Named for what it makes, instead of a bare share icon in the corner.
-                    Button { showingShare = true } label: { Label("기록 카드 만들기", systemImage: "square.and.arrow.up") }
-                        .buttonStyle(PGButtonStyle(kind: .secondary))
-                        .accessibilityIdentifier("result.share")
+                    summaryCard(advice)
                     otherAwards
-                    nextStickerCard
-                    musclesCard
-                    records
-                    nextWorkout
-                    analysis
+                    details(advice)
                     Text(EstimateDisclaimer.general).font(.pg(size: 11)).muted()
                 }
                 .padding(.horizontal, PGMetric.screenPadding)
-                .padding(.top, 8).padding(.bottom, 30)
+                .padding(.top, 8).padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
+            actions
         }
         .fullScreenCover(isPresented: $showingShare) {
             ShareStudioView(content: shareContent, store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
@@ -527,8 +524,8 @@ struct WorkoutResultView: View {
         VStack(spacing: 10) {
             ZStack {
                 RippleRings(trigger: appeared, color: theme.bgBar, rings: 3, maxScale: 1.9)
-                    .frame(width: 150, height: 150)
-                StickerImage(sticker: award.sticker).frame(width: 190, height: 170)
+                    .frame(width: 120, height: 120)
+                StickerImage(sticker: award.sticker).frame(width: 170, height: 136)
                     .rotationEffect(.degrees(lifted ? 2 : -5))
                     .scaleEffect(lifted ? 1.08 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.45 : 0.35), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)
@@ -539,7 +536,7 @@ struct WorkoutResultView: View {
                     .sensoryFeedback(.impact(weight: .light), trigger: lifted) { _, new in new }
                     .accessibilityAction(named: "달력에 붙이기") { stick(award) }
             }
-            .frame(height: 190)
+            .frame(height: 150)
             if award.isNew {
                 Text("새 스티커").font(.pg(size: 11, weight: .black)).padding(.horizontal, 10).padding(.vertical, 4)
                     .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
@@ -548,17 +545,27 @@ struct WorkoutResultView: View {
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .accessibilityIdentifier("awardPhrase")
             MetaLine([completion.session.date.formatted(.ko.month().day().weekday(.wide))] + [completion.routineName].compactMap { $0 })
-            // A visible button for what was a hidden long-press; the gesture still works for those who find it.
-            Button { stick(award) } label: {
-                Label(lifted ? "위로 쓸어 올려도 붙어요" : "달력에 붙이기", systemImage: "calendar.badge.plus")
-                    .font(.pg(size: 12, weight: .bold))
-                    .padding(.horizontal, 12).frame(height: 30)
-                    .background(.primary.opacity(0.1), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("result.stick")
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// The two things to do with the result, pinned under the scroll. Sticking has a visible button
+    /// for what was a hidden long-press; the gesture still works for those who find it.
+    private var actions: some View {
+        HStack(spacing: 10) {
+            if let award = heroAward {
+                Button { stick(award) } label: { Label("달력에 붙이기", systemImage: "calendar.badge.plus") }
+                    .buttonStyle(PGButtonStyle(kind: .secondary))
+                    .accessibilityIdentifier("result.stick")
+            }
+            // Named for what it makes, instead of a bare share icon in the corner.
+            Button { showingShare = true } label: { Label("기록 카드 만들기", systemImage: "square.and.arrow.up") }
+                .buttonStyle(PGButtonStyle())
+                .accessibilityIdentifier("result.share")
+        }
+        .padding(.horizontal, PGMetric.screenPadding)
+        .padding(.top, 10).padding(.bottom, 8)
+        .background(theme.bg)
     }
 
     private func stickGesture(_ award: StickerAward) -> some Gesture {
@@ -591,16 +598,100 @@ struct WorkoutResultView: View {
         }
     }
 
-    /// Time (only when measured), sets and total weight in one row.
-    private var tiles: some View {
+    private var advice: [ProgressionSuggestion] {
+        ProgressionAdvisor(exercises: ExerciseLibrary.byID)
+            .suggestions(after: completion.session, sessions: store.sessions, reviews: store.reviews)
+    }
+
+    /// The best record of the day: an estimated 1RM before the other kinds.
+    private var topRecord: NewRecord? {
+        completion.newRecords.first { $0.kind == .e1RM } ?? completion.newRecords.first
+    }
+
+    /// Total weight, sets and time (only when measured), then the best record and the first
+    /// suggestion for next time, each on one line. Both lists are in full under the fold.
+    private func summaryCard(_ advice: [ProgressionSuggestion]) -> some View {
         let session = completion.session
         let minutes = max(Int((session.sets.last?.date.timeIntervalSince(session.date) ?? 0) / 60), 0)
-        return HStack(spacing: 0) {
-            if minutes > 0 { tile("시간", value: "\(minutes)", unit: "분") }
-            tile("세트", value: "\(session.sets.count)", unit: nil)
-            tile("총 무게", value: session.volume.weightNumber, unit: WeightUnit.current.symbol)
+        return VStack(spacing: 12) {
+            HStack(spacing: 0) {
+                tile("총 무게", value: session.volume.weightNumber, unit: WeightUnit.current.symbol)
+                tile("세트", value: "\(session.sets.count)", unit: nil)
+                if minutes > 0 { tile("시간", value: "\(minutes)", unit: "분") }
+            }
+            if topRecord != nil || !advice.isEmpty {
+                Divider().overlay(.primary.opacity(0.12))
+                VStack(spacing: 8) {
+                    if let r = topRecord {
+                        let more = completion.newRecords.count - 1
+                        summaryRow("새 기록", "\(name(r.exerciseID)) \(r.kind.displayName) \(r.current.kgText)", more > 0 ? "외 \(more)" : nil)
+                    }
+                    if let a = advice.first { summaryRow("다음엔", "\(name(a.exerciseID)) \(Self.target(a))", nil) }
+                }
+            }
         }
         .pgCard()
+    }
+
+    private func summaryRow(_ title: String, _ value: String, _ extra: String?) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.pg(size: 13, weight: .bold)).muted()
+            Spacer(minLength: 8)
+            Text(value).font(.pg(size: 14, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            if let extra { Text(extra).font(.pg(size: 12)).muted() }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func name(_ exerciseID: String) -> String { store.exercise(id: exerciseID)?.displayName ?? exerciseID }
+
+    /// The suggestion as a bare target: "72.5kg", "70kg × 8회", "9회".
+    static func target(_ a: ProgressionSuggestion) -> String {
+        switch a.kind {
+        case .increase: a.weight.kgText
+        case .hold: "\(a.weight.kgText) × \(a.reps)회"
+        case .moreReps: "\(a.reps)회"
+        }
+    }
+
+    /// Week progress, muscles, every record and suggestion, and the condition analysis behind one row.
+    /// The row's line says what is inside, so it can stay closed.
+    @ViewBuilder
+    private func details(_ advice: [ProgressionSuggestion]) -> some View {
+        Button { withAnimation(.snappy) { detailsExpanded.toggle() } } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("오늘 운동 자세히").font(PGFont.section)
+                    Text(detailsSummary).font(.pg(size: 12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).muted()
+                }
+                Spacer(minLength: 6)
+                Text(detailsExpanded ? "접기" : "펼치기").font(.pg(size: 12, weight: .semibold)).muted()
+                Image(systemName: "chevron.down").font(.pg(size: 11, weight: .bold)).muted()
+                    .rotationEffect(.degrees(detailsExpanded ? 180 : 0))
+            }
+            .pgCard(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("result.details")
+        if detailsExpanded {
+            nextStickerCard
+            musclesCard
+            records
+            nextWorkout(advice)
+            analysis
+        }
+    }
+
+    /// "준비도 85  가슴 삼두  주간 스티커까지 1,200kg", leaving out what is missing.
+    private var detailsSummary: String {
+        var parts: [String] = []
+        if let survey = report?.survey { parts.append("준비도 \(Int(survey.readiness.rounded()))") }
+        let muscles = MuscleIntensity.levels(loads: MuscleLoadCalculator().load(for: [completion.session])).mainMuscles(2)
+        if !muscles.isEmpty { parts.append(muscles.map(\.displayName).joined(separator: " ")) }
+        if let next = store.stickerBook.nextTier(.weekly, after: completion.weekTotalKg) {
+            parts.append("주간 스티커까지 \((next - completion.weekTotalKg).kgText)")
+        }
+        return parts.isEmpty ? "근육과 컨디션 분석" : parts.joined(separator: "  ")
     }
 
     private func tile(_ title: String, value: String, unit: String?) -> some View {
@@ -637,31 +728,29 @@ struct WorkoutResultView: View {
         }
     }
 
-    /// The other stickers of the workout as small cards: what it equals and which band it came from.
+    /// The other stickers of the workout as one-line chips: the sticker, what it equals and which
+    /// band it came from. They were each shown large in the pack already.
     @ViewBuilder
     private var otherAwards: some View {
         let others = completion.allAwards.filter { $0 != heroAward }
         if !others.isEmpty {
-            VStack(alignment: .leading, spacing: PGMetric.gap) {
-                Text("함께 받은 스티커").font(PGFont.section)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(others.enumerated()), id: \.offset) { _, award in
-                            VStack(alignment: .leading, spacing: 6) {
-                                StickerImage(sticker: award.sticker).frame(width: 76, height: 60)
-                                    .frame(maxWidth: .infinity)
-                                Text(award.phrase).font(.pg(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
-                                Text(award.band.displayName).font(.pg(size: 10, weight: .bold))
-                                    .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(.primary.opacity(0.12), in: Capsule())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(others.enumerated()), id: \.offset) { _, award in
+                        HStack(spacing: 8) {
+                            StickerImage(sticker: award.sticker).frame(width: 40, height: 30)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(award.phrase).font(.pg(size: 12, weight: .bold)).lineLimit(1)
+                                Text(award.band.displayName).font(.pg(size: 10, weight: .semibold)).muted()
                             }
-                            .padding(12)
-                            .frame(width: 136, alignment: .leading)
-                            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
                         }
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
+            .accessibilityLabel("함께 받은 스티커")
         }
     }
 
@@ -686,9 +775,7 @@ struct WorkoutResultView: View {
 
     /// What to try next time per exercise, from today's sets and the effort answer.
     @ViewBuilder
-    private var nextWorkout: some View {
-        let advice = ProgressionAdvisor(exercises: ExerciseLibrary.byID)
-            .suggestions(after: completion.session, sessions: store.sessions, reviews: store.reviews)
+    private func nextWorkout(_ advice: [ProgressionSuggestion]) -> some View {
         if !advice.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("다음 운동 제안").font(PGFont.section).padding(.bottom, 6)
