@@ -130,8 +130,8 @@ struct ShareContent {
 }
 
 extension Sticker {
-    /// Stickers kept off shared images: brand cars.
-    var isShareable: Bool { category != .vehicle }
+    /// Every sticker is our own generated art with no brands or people, so all of them may be shared.
+    var isShareable: Bool { true }
 }
 
 /// One movable element on the card. Position is the element center as a fraction of the canvas.

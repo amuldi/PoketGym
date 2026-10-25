@@ -44,7 +44,7 @@ struct TitleProgress: Sendable {
 /// weight titles ("주간 20톤", "누적 100톤"), so nothing reads as male-only or as a fantasy rank.
 enum StickerTitles {
     static let countTitles: [(count: Int, name: String)] = [
-        (10, "수집가"), (50, "소장가"), (150, "큐레이터"), (300, "관장"), (500, "아키비스트"),
+        (10, "수집가"), (30, "소장가"), (60, "큐레이터"), (90, "관장"),
     ]
     static let completeAllTitle = "완전 소장"
 
@@ -55,7 +55,7 @@ enum StickerTitles {
     static let lifetimeTitles: [(kg: Double, name: String)] = [
         (100_000, "누적 100톤"), (200_000, "누적 200톤"), (500_000, "누적 500톤"),
         (1_000_000, "누적 1천 톤"), (2_000_000, "누적 2천 톤"), (5_000_000, "누적 5천 톤"),
-        (50_000_000, "타이타닉"), (100_000_000, "항공모함"),
+        (50_000_000, "누적 5만 톤"), (100_000_000, "누적 10만 톤"),
     ]
 
     /// The title shown with the profile: the one the user picked, else the newest earned.
