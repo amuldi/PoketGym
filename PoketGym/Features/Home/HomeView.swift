@@ -60,7 +60,7 @@ struct HomeView: View {
             .pgCard()
         } else if store.isRestDay {
             HStack(spacing: 14) {
-                Image("Brand/pose_side").resizable().scaledToFit().frame(height: 84)
+                Image("Brand/mm_apose").resizable().scaledToFit().frame(height: 96)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("오늘").font(PGFont.section).muted()
                     Text("쉬는 날").font(.pg(size: 22, weight: .bold))

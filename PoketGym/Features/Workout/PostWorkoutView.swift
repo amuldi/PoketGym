@@ -172,8 +172,7 @@ private struct SurveyPage: View {
                         .rotationEffect(.degrees(-6))
                         .overlay(Text("?").font(PGFont.display(54)).foregroundStyle(theme.cardColor))
                 } else {
-                    Image("Brand/silhouette").renderingMode(.template).resizable().scaledToFit()
-                        .foregroundStyle(theme.cardText.opacity(0.85)).frame(maxHeight: 190)
+                    Image("Brand/mm_victory").resizable().scaledToFit().frame(maxHeight: 190)
                         .padding(.vertical, 20)
                 }
             }

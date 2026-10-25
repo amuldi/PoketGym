@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MyRoute: Hashable {
-    case settings, theme, library, physical, strength, stickers, titles, body3D
+    case settings, theme, library, physical, strength, stickers, titles
     case collection(String)
 }
 
@@ -25,7 +25,6 @@ struct MyPageView: View {
             case "strength": return .strength
             case "stickers": return .stickers
             case "titles": return .titles
-            case "body3d": return .body3D
             default: return nil
             }
         }
@@ -55,7 +54,6 @@ struct MyPageView: View {
             }) {
                 profileHeader
                 highlights
-                bodyViewerRow
                 shelfTabs
                 shelfContent
             }
@@ -69,7 +67,6 @@ struct MyPageView: View {
                 case .strength: StrengthLevelView(store: store)
                 case .stickers: StickerBookView(store: store)
                 case .titles: TitlesView(store: store)
-                case .body3D: BodyViewerView()
                 case .collection(let id):
                     if let collection = StickerCollections.all.first(where: { $0.id == id }) {
                         CollectionDetailView(collection: collection, store: store)
@@ -122,26 +119,6 @@ struct MyPageView: View {
                 }
             }
         }
-    }
-
-    /// The muscleman in several poses; one of them can be turned all the way around in 3D.
-    private var bodyViewerRow: some View {
-        NavigationLink(value: MyRoute.body3D) {
-            HStack(spacing: 12) {
-                Image("Brand/mm_apose").resizable().scaledToFill()
-                    .frame(width: 44, height: 56, alignment: .top).clipped()
-                    .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("내 근육맨").font(PGFont.bodyBold)
-                    Text("포즈 7종, 3D로 돌려 보기").font(.pg(size: 12)).muted()
-                }
-                Spacer(minLength: 0)
-                PGChevron()
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mypage.body3d")
     }
 
     private var avatar: some View {

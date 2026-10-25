@@ -258,8 +258,7 @@ struct SharePolaroid: View {
                     Image(uiImage: photo).resizable().scaledToFill()
                 } else {
                     Color(white: 0.12)
-                    Image("Brand/silhouette").renderingMode(.template).resizable().scaledToFit()
-                        .foregroundStyle(.white.opacity(0.12)).padding(w * 0.08)
+                    Image("Brand/mm_apose").resizable().scaledToFit().padding(w * 0.06)
                 }
             }
             .frame(width: w * 0.66, height: w * 0.8)
