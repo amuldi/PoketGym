@@ -67,7 +67,7 @@ struct StickerBook: Sendable {
         self.byTier = Dictionary(grouping: Self.bookOrdered(stickers)) { Self.tier(forKg: $0.kg) }
     }
 
-    /// Animals, dinosaurs and mythical creatures first, then everything else; catalog order within each.
+    /// Animals and dinosaurs first, then everything else; catalog order within each.
     static func bookOrdered(_ stickers: [Sticker]) -> [Sticker] {
         stickers.enumerated()
             .sorted { ($0.element.category.bookRank, $0.offset) < ($1.element.category.bookRank, $1.offset) }
@@ -99,7 +99,7 @@ struct StickerBook: Sendable {
         let fresh = tiers.flatMap { byTier[$0] ?? [] }.filter { !owned.contains($0.id) }
         let readable = fresh.filter { $0.kg * Self.readableCount >= valueKg }
         var pool = !readable.isEmpty ? readable : (fresh.isEmpty ? byTier[top] ?? [] : fresh)
-        // A single set is compared with things whose weight can be pictured; myths and dinosaurs
+        // A single set is compared with things whose weight can be pictured; legendary weapons and dinosaurs
         // come only once those run out, so they stay collectible.
         if band == .lift, pool.contains(where: \.hasFamiliarWeight) { pool = pool.filter(\.hasFamiliarWeight) }
         guard let sticker = pool.randomElement(using: &rng) else { return nil }

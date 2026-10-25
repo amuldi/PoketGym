@@ -63,11 +63,11 @@ final class UpgradeTests: XCTestCase {
     // MARK: Share cards
 
     func testCardStickersKeepTheComparisonReadable() throws {
-        let mermaid = try XCTUnwrap(StickerCatalog.byID["mermaid"])
+        let porsche = try XCTUnwrap(StickerCatalog.byID["porsche_911"])
         let elephant = try XCTUnwrap(StickerCatalog.byID["african_elephant"])
         let bear = try XCTUnwrap(StickerCatalog.byID["polar_bear"])
-        let picked = ShareContent.cardStickers(preferred: [], fallback: [mermaid, bear, elephant], kg: 10_180)
-        // Mermaid is never shared, the bear would be 22 (over 20), so the elephant is the one.
+        let picked = ShareContent.cardStickers(preferred: [], fallback: [porsche, bear, elephant], kg: 10_180)
+        // Brand cars are never shared, the bear would be 22 (over 20), so the elephant is the one.
         XCTAssertEqual(picked.map(\.imageName), [elephant.imageName])
         XCTAssertEqual(picked.first?.caption, "아프리카코끼리 1마리만큼 들었어요")
     }
@@ -195,7 +195,7 @@ final class UXPassTests: XCTestCase {
     }
 
     func testLiftBandPrefersFamiliarWeights() {
-        let book = StickerBook(stickers: [sticker("phoenix", .mythical, kg: 20), sticker("raptor", .dinosaur, kg: 20),
+        let book = StickerBook(stickers: [sticker("durandal", .legendaryWeapon, kg: 20), sticker("raptor", .dinosaur, kg: 20),
                                           sticker("dog", .animal, kg: 20)])
         for _ in 0..<20 {
             XCTAssertEqual(book.award(.lift, valueKg: 100, owned: [])?.sticker.id, "dog")

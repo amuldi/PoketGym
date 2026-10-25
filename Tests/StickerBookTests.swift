@@ -25,7 +25,7 @@ final class StickerBookTests: XCTestCase {
 
     func testEveryRequestedCategoryHasAtLeastAHundred() {
         let counts = Dictionary(grouping: StickerCatalog.all, by: \.category).mapValues(\.count)
-        for c in [Sticker.Category.vehicle, .fighter, .carrier, .weapon, .armored, .tank, .missile, .mythical, .dinosaur] {
+        for c in [Sticker.Category.vehicle, .fighter, .carrier, .weapon, .armored, .tank, .missile, .dinosaur] {
             XCTAssertGreaterThanOrEqual(counts[c] ?? 0, 100, "\(c)")
         }
     }

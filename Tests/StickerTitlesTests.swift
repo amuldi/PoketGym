@@ -14,7 +14,7 @@ final class StickerTitlesTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
         let halves = StickerCollections.all.filter { $0.halfTitle != nil }.count
         XCTAssertEqual(all.filter { $0.kind == .collection }.count, StickerCollections.all.count + halves)
-        XCTAssertGreaterThanOrEqual(halves, 9)
+        XCTAssertGreaterThanOrEqual(halves, 8)
     }
 
     func testEarnedTitles() {
@@ -54,8 +54,8 @@ final class StickerTitlesTests: XCTestCase {
     }
 
     func testAnimalsAndDinosaursComeFirst() {
-        let first = StickerCollections.all.prefix(6).map(\.id)
-        XCTAssertEqual(first, ["predators", "giants", "friends", "ocean", "dinosaurs", "legends"])
+        let first = StickerCollections.all.prefix(5).map(\.id)
+        XCTAssertEqual(first, ["predators", "giants", "friends", "ocean", "dinosaurs"])
         let book = StickerBook()
         for stickers in book.byTier.values {
             let ranks = stickers.map(\.category.bookRank)
