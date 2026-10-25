@@ -78,6 +78,9 @@ private struct TodayPage: View {
 private struct TrainingPage: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
+    @State private var range: VolumeRange = .week
+
+    enum VolumeRange: Hashable { case week, eightWeeks }
 
     /// Workouts needed before the trend, lift and balance cards have something to say.
     static let workoutsForTrends = 3
@@ -88,7 +91,6 @@ private struct TrainingPage: View {
             trendsComing
         } else {
             weekVolumeCard
-            WeeklyTrendCard(store: store)
             TopLiftsCard(store: store)
             balanceCard
             weakestCard
@@ -139,44 +141,53 @@ private struct TrainingPage: View {
         let today = 6
         // Only one peak label, the most recent, when two days tie for the most.
         let peak = days.lastIndex(of: days.max() ?? 0)
+        let weekChange: Double? = lastWeekVolume > 0 && total > 0 ? total / lastWeekVolume - 1 : nil
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("최근 7일 볼륨").font(PGFont.section)
-                    let big = WeightUnit.current.big(total)
-                    PGNumber(value: big.value, unit: big.unit, size: 28)
-                }
-                Spacer()
-                if lastWeekVolume > 0, total > 0 {
-                    let change = total / lastWeekVolume - 1
-                    Text(abs(change) < 0.005 ? "직전 7일과 비슷해요" : "직전 7일 대비 \(InsightsView.signedPercent(change))")
-                        .font(.pg(size: 11, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(.primary.opacity(0.12), in: Capsule())
+            Text("최근 7일 볼륨").font(PGFont.section)
+            HStack(alignment: .center) {
+                let big = WeightUnit.current.big(total)
+                PGNumber(value: big.value, unit: big.unit, size: 64)
+                Spacer(minLength: 8)
+                if range == .week, let change = weekChange {
+                    chip(abs(change) < 0.005 ? "직전 7일과 비슷해요" : "직전 7일 대비 \(InsightsView.signedPercent(change))")
+                } else if range == .eightWeeks, let change = WeeklyTrendChart.lastWeekChange(store) {
+                    chip("지난주 \(InsightsView.signedPercent(change))")
                 }
             }
-            HStack(alignment: .bottom, spacing: 7) {
-                ForEach(0..<7, id: \.self) { i in
-                    // Today stands out only once it has a workout; the biggest day shows its value too.
-                    let lit = i == today && days[i] > 0
-                    VStack(spacing: 4) {
-                        Spacer(minLength: 0)
-                        if days[i] > 0, lit || i == peak {
-                            Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
-                                .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
-                                .opacity(lit ? 1 : 0.6)
+            PGMiniSegment(options: [(VolumeRange.week, "7일"), (.eightWeeks, "8주")], selection: $range)
+                .accessibilityIdentifier("insight.volumeRange")
+            if range == .eightWeeks {
+                WeeklyTrendChart(store: store)
+            } else {
+                HStack(alignment: .bottom, spacing: 7) {
+                    ForEach(0..<7, id: \.self) { i in
+                        // Today stands out only once it has a workout; the biggest day shows its value too.
+                        let lit = i == today && days[i] > 0
+                        VStack(spacing: 4) {
+                            Spacer(minLength: 0)
+                            if days[i] > 0, lit || i == peak {
+                                Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
+                                    .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
+                                    .opacity(lit ? 1 : 0.6)
+                            }
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(lit ? theme.cardBar : Color.primary.opacity(0.22))
+                                .frame(height: max(80 * days[i] / top, 5))
+                            Text(["일", "월", "화", "수", "목", "금", "토"][calendar.component(.weekday, from: dayVolumes[i].date) - 1]).font(.pg(size: 10, weight: .bold)).opacity(i == today ? 1 : 0.6)
                         }
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(lit ? theme.cardBar : Color.primary.opacity(0.22))
-                            .frame(height: max(80 * days[i] / top, 5))
-                        Text(["일", "월", "화", "수", "목", "금", "토"][calendar.component(.weekday, from: dayVolumes[i].date) - 1]).font(.pg(size: 10, weight: .bold)).opacity(i == today ? 1 : 0.6)
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
                 }
+                .frame(height: 112)
             }
-            .frame(height: 112)
         }
         .pgCard()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text).font(.pg(size: 11, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.primary.opacity(0.12), in: Capsule())
     }
 
     private var balance: MuscleBalance {
