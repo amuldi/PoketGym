@@ -396,10 +396,7 @@ struct RecoveryMapCard: View {
                 }
             }
             if !summary.trained.isEmpty {
-                MuscleFigure(levels: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, $0.status.mapIntensity) }),
-                             height: 170,
-                             colors: Dictionary(uniqueKeysWithValues: summary.trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
-                    .frame(maxWidth: .infinity)
+                RecoveryCalloutFigure(trained: summary.trained)
                 // Only the states that are on the figure get a legend entry.
                 HStack(spacing: 14) {
                     ForEach([RecoveryStatus.fatigued, .recovering, .recovered].filter { s in summary.trained.contains { $0.status == s } }, id: \.self) { status in
@@ -460,5 +457,75 @@ struct RecoveryMapCard: View {
             guard let rs = members[label], let first = rs.first else { return nil }
             return Group(names: rs.map(\.muscle.displayName).joined(separator: ", "), label: label, readiness: first.readiness, status: first.status, members: rs)
         }
+    }
+}
+
+
+/// The recovery map as one big body with a label on each trained muscle; front and back switch above it.
+private struct RecoveryCalloutFigure: View {
+    let trained: [MuscleRecovery]
+    @State private var side: MuscleFigure.Side = .front
+
+    private static let height: CGFloat = 330
+
+    /// Where each muscle's label sits: vertical position as a fraction of the figure, and which edge it hugs.
+    private static func anchor(_ muscle: Muscle, side: MuscleFigure.Side) -> (y: CGFloat, leading: Bool) {
+        switch (side, muscle) {
+        case (.front, .chest): (0.20, true)
+        case (.front, .shoulder): (0.15, false)
+        case (.front, .biceps): (0.31, false)
+        case (.front, .abs): (0.36, true)
+        case (.front, .quadriceps): (0.58, false)
+        case (.front, .calf): (0.80, true)
+        case (.back, .back): (0.24, true)
+        case (.back, .shoulder): (0.15, false)
+        case (.back, .triceps): (0.31, false)
+        case (.back, .glute): (0.46, true)
+        case (.back, .hamstring): (0.60, false)
+        case (.back, .calf): (0.80, true)
+        default: (0.5, true)
+        }
+    }
+
+    var body: some View {
+        let muscles = side == .front ? MuscleFigure.frontMuscles : MuscleFigure.backMuscles
+        let shown = trained.filter { muscles.contains($0.muscle) }
+        VStack(spacing: 10) {
+            PGMiniSegment(options: [(MuscleFigure.Side.front, "앞"), (.back, "뒤")], selection: $side)
+                .frame(maxWidth: .infinity)
+            ZStack(alignment: .topLeading) {
+                MuscleFigure(levels: Dictionary(uniqueKeysWithValues: trained.map { ($0.muscle, $0.status.mapIntensity) }),
+                             sides: [side], height: Self.height,
+                             colors: Dictionary(uniqueKeysWithValues: trained.map { ($0.muscle, Color(hex: $0.status.hex)) }))
+                    .frame(maxWidth: .infinity)
+                ForEach(shown, id: \.muscle) { item in
+                    let spot = Self.anchor(item.muscle, side: side)
+                    HStack(spacing: 4) {
+                        if !spot.leading { leader }
+                        label(item)
+                        if spot.leading { leader }
+                    }
+                        .frame(maxWidth: .infinity, alignment: spot.leading ? .leading : .trailing)
+                        .padding(.top, spot.y * Self.height)
+                }
+            }
+            .frame(height: Self.height)
+        }
+        .accessibilityIdentifier("recovery.figure")
+    }
+
+    /// A hairline from the label toward the body, so the label reads as pointing at it.
+    private var leader: some View {
+        Rectangle().fill(.primary.opacity(0.3)).frame(width: 34, height: 1)
+    }
+
+    private func label(_ item: MuscleRecovery) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(Color(hex: item.status.hex)).frame(width: 8, height: 8)
+            Text(item.muscle.displayName).font(.pg(size: 12, weight: .bold))
+            Text(RecoveryMapCard.percent(item.readiness)).font(.pg(size: 11, weight: .bold)).monospacedDigit().muted()
+        }
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(.primary.opacity(0.1), in: Capsule())
     }
 }
