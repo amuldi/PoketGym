@@ -241,7 +241,7 @@ struct HealthPage: View {
             }
         } else {
             VStack(spacing: 12) {
-                Image("Brand/silhouette").resizable().scaledToFit().frame(height: 90).opacity(0.18)
+                Image("Brand/mm_victory").resizable().scaledToFit().frame(height: 100)
                 Text("건강 앱을 연결하면 워치로 잰 수면, 심박, 걸음이 보여요").font(PGFont.bodyBold).multilineTextAlignment(.center)
                 Button {
                     loading = true

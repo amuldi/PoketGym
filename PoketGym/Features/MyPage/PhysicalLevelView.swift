@@ -75,7 +75,7 @@ struct PhysicalLevelView: View {
             .accessibilityLabel("피지컬 \(a.score)점 \(a.grade.displayName)")
         } else {
             HStack(spacing: 14) {
-                Image("Brand/silhouette").renderingMode(.template).resizable().scaledToFit().frame(width: 52, height: 70).foregroundStyle(.primary.opacity(0.18))
+                Image("Brand/mm_apose").resizable().scaledToFit().frame(width: 52, height: 76)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("체성분 측정 기록이 없어요").font(PGFont.bodyBold)
                     Text("입력하면 점수와 메달이 생겨요").font(.pg(size: 12)).muted()
