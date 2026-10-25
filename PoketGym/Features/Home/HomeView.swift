@@ -14,8 +14,6 @@ struct HomeView: View {
                 Button { navigator.showInsight(.training) } label: { weekCard }
                     .buttonStyle(.plain).accessibilityIdentifier("home.week")
                 StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
-                Button { navigator.showMyPage(.titles) } label: { titleCard }
-                    .buttonStyle(.plain).accessibilityIdentifier("home.title")
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -105,29 +103,6 @@ struct HomeView: View {
         }
         .pgCard()
         .accessibilityElement(children: .combine)
-    }
-}
-
-extension HomeView {
-    /// The title closest to being earned, with what it takes ("한 주(월~일)에 30톤 들기").
-    @ViewBuilder
-    var titleCard: some View {
-        let progress = store.titleProgress
-        let earned = Set(store.earnedTitles.map(\.id))
-        let next = StickerTitles.all().filter { !earned.contains($0.id) }
-            .map { ($0, StickerTitles.progress(of: $0, progress)) }
-            .max { $0.1.fraction < $1.1.fraction }
-        if let (title, p) = next {
-            VStack(alignment: .leading, spacing: PGMetric.gap) {
-                PGSectionHeader(title: "다음 칭호", detail: p.label, more: true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title.name).font(PGFont.title)
-                    WaveTube(fraction: p.fraction, onCard: true)
-                    Text(title.requirement).font(.pg(size: 12)).muted()
-                }
-            }
-            .pgCard()
-        }
     }
 }
 
