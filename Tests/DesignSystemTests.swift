@@ -103,14 +103,4 @@ final class HomeStoreTests: XCTestCase {
         XCTAssertNil(levels[.chest])
     }
 
-    func testTitleProgressReportsFractionAndLabel() {
-        let progress = TitleProgress(owned: Set(StickerCatalog.all.prefix(5).map(\.id)), bestWeekKg: 5_000, lifetimeKg: 0)
-        let collector = StickerTitles.all().first { $0.name == "수집가" }!
-        let p = StickerTitles.progress(of: collector, progress)
-        XCTAssertEqual(p.fraction, 0.5, accuracy: 0.001)
-        XCTAssertEqual(p.label, "5 / 10")
-        let week = StickerTitles.all().first { $0.name == "주간 10톤" }!
-        XCTAssertEqual(StickerTitles.progress(of: week, progress).fraction, 0.5, accuracy: 0.001)
-        XCTAssertEqual(StickerTitles.progress(of: week, progress).label, "5.0 / 10톤")
-    }
 }

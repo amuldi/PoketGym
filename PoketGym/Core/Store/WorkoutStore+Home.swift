@@ -87,10 +87,6 @@ extension WorkoutStore {
         reviews.values.filter { $0.stickerIDs.contains(stickerID) }.map(\.date).min()
     }
 
-    var titleProgress: TitleProgress {
-        TitleProgress(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg)
-    }
-
     /// Stickers in the order they were earned, newest first, without repeats.
     func recentStickers(limit: Int) -> [Sticker] {
         memoized("recentStickers.\(limit)") { computeRecentStickers(limit: limit) }

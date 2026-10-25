@@ -8,7 +8,6 @@ struct SettingsView: View {
     @State private var editingProfile = false
     @AppStorage("restSeconds") private var restSeconds = 90
     @AppStorage(WeightUnit.storageKey) private var unitRaw = WeightUnit.kg.rawValue
-    @AppStorage(StickerTitles.featuredKey) private var featuredID = ""
     @State private var importing = false
     @State private var restoreMessage: String?
 
@@ -25,7 +24,7 @@ struct SettingsView: View {
                     ProfileAvatar(size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(profile.displayName).font(PGFont.title)
-                        Text(StickerTitles.featured(id: featuredID, earned: store.earnedTitles)?.name ?? "프로필 편집").font(.pg(size: 12)).muted()
+                        Text("프로필 편집").font(.pg(size: 12)).muted()
                     }
                     Spacer()
                     PGChevron()

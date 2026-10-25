@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MyRoute: Hashable {
-    case settings, theme, library, physical, strength, stickers, titles
+    case settings, theme, library, physical, strength, stickers
     case collection(String)
 }
 
@@ -24,7 +24,6 @@ struct MyPageView: View {
             case "physical": return .physical
             case "strength": return .strength
             case "stickers": return .stickers
-            case "titles": return .titles
             default: return nil
             }
         }
@@ -37,12 +36,11 @@ struct MyPageView: View {
     @State private var editingProfile = false
     @State private var openedSticker: Sticker?
     @State private var openedDay: DaySelection?
-    @AppStorage(StickerTitles.featuredKey) private var featuredID = ""
     @AppStorage("myShelf") private var shelf: Shelf = .stickers
     @Environment(ProfileStore.self) private var profile
 
     /// What the grid at the bottom shows, like the tabs under a profile.
-    enum Shelf: String, CaseIterable { case stickers = "스티커", titles = "칭호", days = "기록" }
+    enum Shelf: String, CaseIterable { case stickers = "스티커", days = "기록" }
 
     var body: some View {
         NavigationStack(path: Binding(get: { navigator.myPath }, set: { navigator.myPath = $0 })) {
@@ -66,7 +64,6 @@ struct MyPageView: View {
                 case .physical: PhysicalLevelView(store: store)
                 case .strength: StrengthLevelView(store: store)
                 case .stickers: StickerBookView(store: store)
-                case .titles: TitlesView(store: store)
                 case .collection(let id):
                     if let collection = StickerCollections.all.first(where: { $0.id == id }) {
                         CollectionDetailView(collection: collection, store: store)
@@ -95,7 +92,6 @@ struct MyPageView: View {
     private var profileHeader: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
-        let featured = StickerTitles.featured(id: featuredID, earned: store.earnedTitles)
         let lifetime = WeightUnit.current.big(store.lifetimeTotalKg)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -112,11 +108,6 @@ struct MyPageView: View {
             }
             HStack(spacing: 8) {
                 Text(profile.displayName).font(PGFont.title).lineLimit(1)
-                if let featured {
-                    Text(featured.name).font(.pg(size: 11.5, weight: .bold)).lineLimit(1)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
-                }
             }
         }
     }
@@ -159,11 +150,11 @@ struct MyPageView: View {
         let strength = store.overallStrengthLevel
         let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
         let latest = store.recentStickers(limit: 1).first
-        // Five fit across a phone, so they spread over the width instead of scrolling.
+        // Four fit across a phone, so they spread over the width instead of scrolling.
         return HStack(alignment: .top, spacing: 0) {
             NavigationLink(value: MyRoute.physical) {
                 highlight(physical.map { "피지컬 \($0.score)" } ?? "피지컬 측정", empty: physical == nil) {
-                    if let physical { Image(physical.grade.imageName).resizable().scaledToFit().padding(.vertical, 6) }
+                    if let physical { Image(physical.grade.imageName).resizable().scaledToFit().padding(4) }
                     else { Image(systemName: "plus").font(.pg(size: 18, weight: .bold)).muted() }
                 }
             }
@@ -182,12 +173,6 @@ struct MyPageView: View {
                 }
             }
             .accessibilityIdentifier("mypage.stickers")
-            NavigationLink(value: MyRoute.titles) {
-                highlight("칭호", empty: store.earnedTitles.isEmpty) {
-                    Text("\(store.earnedTitles.count)").font(PGFont.display(20))
-                }
-            }
-            .accessibilityIdentifier("mypage.titles")
             // Sharing the totals is a place too, not a second icon next to settings.
             if !store.sessions.isEmpty {
                 Button { sharing = true } label: {
@@ -204,7 +189,7 @@ struct MyPageView: View {
     private func highlight<Inside: View>(_ label: String, empty: Bool, @ViewBuilder inside: () -> Inside) -> some View {
         VStack(spacing: 6) {
             inside()
-                .frame(width: 58, height: 58)
+                .frame(width: 72, height: 72)
                 .background(.primary.opacity(0.07), in: Circle())
                 .clipShape(Circle())
                 .padding(3)
@@ -246,7 +231,6 @@ struct MyPageView: View {
     private var shelfContent: some View {
         switch shelf {
         case .stickers: stickerGrid
-        case .titles: titleShelf
         case .days: dayGrid
         }
     }
@@ -270,20 +254,6 @@ struct MyPageView: View {
             }
             moreLink("도감 전체 보기", value: .stickers, detail: "\(store.ownedStickerIDs.count) / \(store.stickerBook.progress(owned: store.ownedStickerIDs).total.formatted())")
         }
-    }
-
-    @ViewBuilder
-    private var titleShelf: some View {
-        let earned = store.earnedTitles
-        if earned.isEmpty {
-            Text("스티커를 모으고 무게를 쌓으면 칭호를 받아요").font(.pg(size: 13)).muted()
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-        } else {
-            let featured = StickerTitles.featured(id: featuredID, earned: earned)
-            ChipFlow(items: ([featured?.name].compactMap { $0 }) + earned.filter { $0.id != featured?.id }.reversed().map(\.name),
-                     highlight: featured?.name)
-        }
-        moreLink("칭호 전체 보기", value: .titles, detail: "\(earned.count) / \(StickerTitles.all().count)")
     }
 
     /// Workout days, newest first, each shown by the first sticker of that day; tap for the day's diary.

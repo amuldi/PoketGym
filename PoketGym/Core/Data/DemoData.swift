@@ -16,7 +16,7 @@ enum DemoData {
         // Stickers by animal-first book order so the calendar looks like a real collection.
         let pool = StickerBook().stickers.filter { ["animal", "dinosaur", "vehicle"].contains($0.category.rawValue) }
         var rng = SeededGenerator(seed: 11)
-        for daysAgo in stride(from: 40, through: 0, by: -1) where (daysAgo * 7 + 3) % 5 < 3 {
+        for daysAgo in stride(from: 40, through: 0, by: -1) {
             guard let date = calendar.date(byAdding: .day, value: -daysAgo, to: now) else { continue }
             let entries = plan[(daysAgo / 2) % plan.count]
             let sets = entries.flatMap { id, weight, reps, count in

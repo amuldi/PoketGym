@@ -56,7 +56,7 @@ struct PhysicalLevelView: View {
         if let a = store.physicalAssessment {
             VStack(spacing: 12) {
                 HStack(spacing: 16) {
-                    Image(a.grade.imageName).resizable().scaledToFit().frame(width: 76)
+                    Image(a.grade.imageName).resizable().scaledToFit().frame(width: 132, height: 132)
                     VStack(alignment: .leading, spacing: 6) {
                         PGNumber(value: "\(a.score)", unit: "점", size: 44)
                         Text(a.grade.displayName).font(.pg(size: 12, weight: .black))
@@ -131,11 +131,11 @@ struct PhysicalLevelView: View {
                 HStack(spacing: 14) {
                     ForEach(PhysicalGrade.allCases, id: \.self) { g in
                         VStack(spacing: 4) {
-                            PhysicalMedalView(grade: g, earned: earned.contains(g)).frame(height: 64)
+                            PhysicalMedalView(grade: g, earned: earned.contains(g)).frame(height: 92)
                             Text(g.displayName).font(.pg(size: 11, weight: .bold)).lineLimit(1).fixedSize()
                             Text("\(g.minScore)점").font(.pg(size: 10)).muted()
                         }
-                        .frame(minWidth: 52)
+                        .frame(minWidth: 70)
                     }
                 }
             }
