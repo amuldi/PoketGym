@@ -95,6 +95,8 @@ struct RoutineListView: View {
     private func row(_ routine: Routine) -> some View {
         let levels = store.muscleLevels(for: routine)
         return HStack(spacing: 12) {
+            // The side of the body this routine works hardest, big enough to read at a glance.
+            MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 104)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
