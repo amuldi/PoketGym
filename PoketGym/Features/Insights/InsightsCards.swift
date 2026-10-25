@@ -135,13 +135,14 @@ struct TodayAdviceCard: View {
 
 // MARK: - Training
 
-struct WeeklyTrendCard: View {
+/// Weekly volume of the last eight weeks as bars, this week highlighted.
+struct WeeklyTrendChart: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
 
-    private struct Week: Identifiable { let start: Date; let tons: Double; var id: Date { start } }
+    struct Week: Identifiable { let start: Date; let tons: Double; var id: Date { start } }
 
-    private var weeks: [Week] {
+    static func weeks(_ store: WorkoutStore) -> [Week] {
         let calendar = Calendar.current
         let thisWeek = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
         let all: [Week] = (0..<8).reversed().compactMap { back in
@@ -154,30 +155,27 @@ struct WeeklyTrendCard: View {
         return Array(all.drop { $0.tons == 0 && $0.id != all.last?.id })
     }
 
+    /// Last full week against the one before it, when both have a workout.
+    static func lastWeekChange(_ store: WorkoutStore) -> Double? {
+        let weeks = weeks(store)
+        guard weeks.count >= 3, weeks[weeks.count - 3].tons > 0 else { return nil }
+        return weeks[weeks.count - 2].tons / weeks[weeks.count - 3].tons - 1
+    }
+
     var body: some View {
-        let weeks = weeks
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("최근 8주 볼륨").font(PGFont.section)
-                Spacer()
-                if weeks.count >= 3, weeks[weeks.count - 3].tons > 0 {
-                    let full = weeks[weeks.count - 2].tons, before = weeks[weeks.count - 3].tons
-                    Text("지난주 \(InsightsView.signedPercent(full / before - 1))").font(.pg(size: 11, weight: .bold))
-                }
-            }
-            Chart(weeks) { week in
-                BarMark(x: .value("주", week.start, unit: .weekOfYear), y: .value("톤", week.tons))
-                    .foregroundStyle(week.id == weeks.last?.id ? theme.cardBar : Color.primary.opacity(0.28))
-                    .cornerRadius(5)
-            }
-            .chartXAxis { AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in AxisValueLabel(format: .ko.month(.defaultDigits).day(), centered: true) } }
-            .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(.primary.opacity(0.1)); AxisValueLabel() } }
-            .frame(height: 140)
+        let weeks = Self.weeks(store)
+        Chart(weeks) { week in
+            BarMark(x: .value("주", week.start, unit: .weekOfYear), y: .value("톤", week.tons))
+                .foregroundStyle(week.id == weeks.last?.id ? theme.cardBar : Color.primary.opacity(0.28))
+                .cornerRadius(5)
         }
-        .pgCard()
+        .chartXAxis { AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in AxisValueLabel(format: .ko.month(.defaultDigits).day(), centered: true) } }
+        .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(.primary.opacity(0.1)); AxisValueLabel() } }
+        .frame(height: 112)
     }
 }
 
+/// The three best barbell lifts as big numbers side by side.
 struct TopLiftsCard: View {
     let store: WorkoutStore
 
@@ -186,16 +184,24 @@ struct TopLiftsCard: View {
         let all = records.compactMap { id, record in record.bestE1RM.map { (id, $0.value) } }.sorted { $0.1 > $1.1 }
         // Barbell lifts compare with each other; a leg press 1RM on top of them says little.
         let barbell = all.filter { store.exercise(id: $0.0)?.equipment == "barbell" }
-        let top = (barbell.isEmpty ? all : barbell).prefix(4)
+        let top = (barbell.isEmpty ? all : barbell).prefix(3)
         if !top.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(barbell.isEmpty ? "종목별 최고 추정 1RM" : "바벨 종목 추정 1RM").font(PGFont.section)
-                let maxValue = top.first?.1 ?? 1
-                ForEach(Array(top), id: \.0) { id, value in
-                    PGMeter(title: store.exercise(id: id)?.displayName ?? id, value: value.kgText, fraction: value / maxValue)
+                HStack(spacing: 8) {
+                    ForEach(Array(top), id: \.0) { id, value in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text((store.exercise(id: id)?.displayName ?? id).replacingOccurrences(of: "바벨 ", with: ""))
+                                .font(.pg(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).muted()
+                            Text(value.kgText).font(PGFont.display(21)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.vertical, 10)
+                        .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
-            .pgCard()
         }
     }
 }
