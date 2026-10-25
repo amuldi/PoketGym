@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "cruise_ship.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

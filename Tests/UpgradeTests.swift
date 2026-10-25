@@ -63,12 +63,12 @@ final class UpgradeTests: XCTestCase {
     // MARK: Share cards
 
     func testCardStickersKeepTheComparisonReadable() throws {
-        let porsche = try XCTUnwrap(StickerCatalog.byID["porsche_911"])
+        let car = try XCTUnwrap(StickerCatalog.byID["sports_car"])
         let elephant = try XCTUnwrap(StickerCatalog.byID["african_elephant"])
         let bear = try XCTUnwrap(StickerCatalog.byID["polar_bear"])
-        let picked = ShareContent.cardStickers(preferred: [], fallback: [porsche, bear, elephant], kg: 10_180)
-        // Brand cars are never shared, the bear would be 22 (over 20), so the elephant is the one.
-        XCTAssertEqual(picked.map(\.imageName), [elephant.imageName])
+        let picked = ShareContent.cardStickers(preferred: [], fallback: [car, bear, elephant], kg: 10_180)
+        // The bear would be 22 (over 20) and is left out; the others are kept, fewest first.
+        XCTAssertEqual(picked.map(\.imageName), [elephant.imageName, car.imageName])
         XCTAssertEqual(picked.first?.caption, "아프리카코끼리 1마리만큼 들었어요")
     }
 
@@ -80,9 +80,8 @@ final class UpgradeTests: XCTestCase {
         }
     }
 
-    func testBrandCarsStayOffShareCards() throws {
-        let car = try XCTUnwrap(StickerCatalog.all.first { $0.category == .vehicle })
-        XCTAssertFalse(car.isShareable)
+    func testEveryStickerMayBeShared() {
+        XCTAssertTrue(StickerCatalog.all.allSatisfy(\.isShareable))
     }
 
     // MARK: Copy helpers
@@ -98,8 +97,7 @@ final class UpgradeTests: XCTestCase {
         let predators = try XCTUnwrap(StickerCollections.all.first { $0.id == "predators" })
         XCTAssertEqual(predators.goalLine([]), "\(predators.stickerIDs.count)종 모두 모으면 칭호 \(predators.title)")
         XCTAssertEqual(predators.goalLine(Set(predators.stickerIDs)), "칭호 \(predators.title) 받음")
-        let big = try XCTUnwrap(StickerCollections.all.first { $0.halfTitle != nil })
-        XCTAssertEqual(big.nextGoal([]), big.halfCount)
+        XCTAssertEqual(predators.nextGoal([]), predators.stickerIDs.count)
     }
 
     func testRecoveryGroupsMergeEqualValues() {

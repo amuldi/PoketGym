@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import PoketGym
 
@@ -17,16 +18,29 @@ final class StickerBookTests: XCTestCase {
 
     func testCatalogIsValid() {
         let all = StickerCatalog.all
-        XCTAssertGreaterThanOrEqual(all.count, 900)
+        XCTAssertEqual(all.count, 100)
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
         XCTAssertTrue(all.allSatisfy { $0.kg > 0 && !$0.nameKo.isEmpty && !$0.counter.isEmpty })
-        XCTAssertTrue(all.allSatisfy { $0.credit.sourceURL.hasPrefix("https://commons.wikimedia.org/") || $0.credit.isInHouse })
+        XCTAssertTrue(all.allSatisfy { $0.credit.isInHouse })
     }
 
-    func testEveryRequestedCategoryHasAtLeastAHundred() {
-        let counts = Dictionary(grouping: StickerCatalog.all, by: \.category).mapValues(\.count)
-        for c in [Sticker.Category.vehicle, .fighter, .carrier, .weapon, .armored, .tank, .missile, .dinosaur] {
-            XCTAssertGreaterThanOrEqual(counts[c] ?? 0, 100, "\(c)")
+    func testHalfAreAnimalsAndHalfAreVehicles() {
+        let animals: Set<Sticker.Category> = [.animal, .dinosaur]
+        XCTAssertEqual(StickerCatalog.all.filter { animals.contains($0.category) }.count, 50)
+        XCTAssertEqual(StickerCatalog.all.filter { !animals.contains($0.category) }.count, 50)
+        XCTAssertFalse(StickerCatalog.all.contains { [.weapon, .legendaryWeapon, .missile].contains($0.category) })
+    }
+
+    func testEveryWeightBandHasStickers() {
+        let book = StickerBook()
+        for band in StickerBook.Band.allCases {
+            XCTAssertTrue(StickerBook.tiersKg.contains { band.contains(tier: $0) && book.byTier[$0] != nil }, "\(band)")
+        }
+    }
+
+    func testEveryStickerHasItsImage() {
+        for sticker in StickerCatalog.all {
+            XCTAssertNotNil(UIImage(named: sticker.imageName), sticker.id)
         }
     }
 
@@ -73,7 +87,7 @@ final class StickerBookTests: XCTestCase {
         let book = StickerBook()
         var rng = SeededRNG(state: 42)
         let picks = Set((0..<40).compactMap { _ in book.award(.session, valueKg: 2_000, owned: [], using: &rng)?.sticker.id })
-        XCTAssertGreaterThan(picks.count, 20)
+        XCTAssertGreaterThan(picks.count, 8)
     }
 
     func testTiersCrossed() {

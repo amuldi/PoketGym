@@ -14,7 +14,7 @@ final class StickerTitlesTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
         let halves = StickerCollections.all.filter { $0.halfTitle != nil }.count
         XCTAssertEqual(all.filter { $0.kind == .collection }.count, StickerCollections.all.count + halves)
-        XCTAssertGreaterThanOrEqual(halves, 8)
+        XCTAssertEqual(halves, 0)
     }
 
     func testEarnedTitles() {
@@ -28,12 +28,11 @@ final class StickerTitlesTests: XCTestCase {
     }
 
     func testHalfTitleNeedsHalfTheCollection() {
-        let tanks = StickerCollections.all.first { $0.id == "tanks" }!
-        let half = Set(tanks.stickerIDs.prefix(tanks.halfCount))
-        let names = StickerTitles.earned(owned: half, bestWeekKg: 0, lifetimeKg: 0).map(\.name)
-        XCTAssertTrue(names.contains("조종수"))
-        XCTAssertFalse(names.contains("전차장"))
-        XCTAssertFalse(StickerTitles.earned(owned: Set(half.dropFirst()), bestWeekKg: 0, lifetimeKg: 0).map(\.name).contains("조종수"))
+        let ocean = StickerCollections.all.first { $0.id == "ocean" }!
+        let almost = Set(ocean.stickerIDs.dropLast())
+        let names = StickerTitles.earned(owned: almost, bestWeekKg: 0, lifetimeKg: 0).map(\.name)
+        XCTAssertFalse(names.contains("해양학자"))
+        XCTAssertTrue(StickerTitles.earned(owned: Set(ocean.stickerIDs), bestWeekKg: 0, lifetimeKg: 0).map(\.name).contains("해양학자"))
     }
 
     func testNothingEarnedAtStart() {
@@ -55,7 +54,7 @@ final class StickerTitlesTests: XCTestCase {
 
     func testAnimalsAndDinosaursComeFirst() {
         let first = StickerCollections.all.prefix(5).map(\.id)
-        XCTAssertEqual(first, ["predators", "giants", "friends", "ocean", "dinosaurs"])
+        XCTAssertEqual(first, ["predators", "giants", "friends", "skyancient", "ocean"])
         let book = StickerBook()
         for stickers in book.byTier.values {
             let ranks = stickers.map(\.category.bookRank)

@@ -265,14 +265,14 @@ struct ThemePreview: View {
     }
 }
 
-/// Where the sticker photos come from; each sticker also shows its own credit.
+/// Where the sticker art comes from.
 struct ImageCreditsView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
         PGScreen {
             Text("이미지 출처").font(PGFont.question).padding(.top, 4)
-            Text("스티커 사진은 위키미디어 커먼즈의 자유 라이선스 이미지이며 배경을 제거하는 등 수정했습니다. 각 스티커 화면 아래에서 작가와 라이선스를 볼 수 있어요.")
+            Text("스티커는 이미지 생성 AI로 만든 일러스트를 \(AppInfo.displayName)이 오려 낸 것이에요. 사진이 아니라서 따로 표시할 출처는 없어요.")
                 .font(PGFont.caption).pgCard()
         }
         .navigationBarTitleDisplayMode(.inline)

@@ -277,7 +277,7 @@ struct StickerDetailSheet: View {
             ShareLink(item: "\(sticker.nameKo)  \(AppInfo.displayName)") { Label("공유", systemImage: "square.and.arrow.up") }
                 .buttonStyle(PGButtonStyle(kind: .secondary))
             HStack(spacing: 10) {
-                Text(sticker.isIllustration ? "직접 그린 일러스트" : sticker.credit.artist).lineLimit(1)
+                Text(sticker.isIllustration ? "\(AppInfo.displayName)이 만든 일러스트" : sticker.credit.artist).lineLimit(1)
                 if !sticker.isIllustration { Text(sticker.credit.license); Text("배경 제거") }
             }
             .font(.pg(size: 10.5)).muted()
