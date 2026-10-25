@@ -11,9 +11,11 @@ struct InsightsView: View {
 
     var body: some View {
         NavigationStack {
-            PGScreen(title: "INSIGHT") {
+            // The page switcher stays under the small title once scrolled, so another page is one tap away.
+            PGScreen(title: "INSIGHT", pinned: {
                 PGSegment(options: [(.today, "오늘"), (.training, "훈련"), (.body, "몸")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
                     .accessibilityIdentifier("insight.segment")
+            }) {
                 switch navigator.insightPage {
                 case .today: TodayPage(store: store)
                 case .training: TrainingPage(store: store)
@@ -77,12 +79,39 @@ private struct TrainingPage: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
 
+    /// Workouts needed before the trend, lift and balance cards have something to say.
+    static let workoutsForTrends = 3
+
     var body: some View {
-        weekVolumeCard
-        WeeklyTrendCard(store: store)
-        TopLiftsCard(store: store)
-        balanceCard
-        weakestCard
+        if store.sessions.count < Self.workoutsForTrends {
+            if !store.sessions.isEmpty { weekVolumeCard }
+            trendsComing
+        } else {
+            weekVolumeCard
+            WeeklyTrendCard(store: store)
+            TopLiftsCard(store: store)
+            balanceCard
+            weakestCard
+        }
+    }
+
+    /// Before the third workout: faint example bars, what appears and how many workouts are left.
+    private var trendsComing: some View {
+        let done = store.sessions.count
+        return PGEmptyCard(message: "운동 \(Self.workoutsForTrends)번이면 8주 추이와 종목별 기록이 생겨요") {
+            VStack(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 7) {
+                    ForEach(Array([0.35, 0.5, 0.42, 0.62, 0.55, 0.8, 0.7, 1].enumerated()), id: \.offset) { _, h in
+                        RoundedRectangle(cornerRadius: 5).fill(.primary.opacity(0.15)).frame(height: 70 * h)
+                    }
+                }
+                .frame(height: 70)
+                Text("\(done) / \(Self.workoutsForTrends)").font(.pg(size: 12, weight: .black)).monospacedDigit()
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.primary.opacity(0.12), in: Capsule())
+            }
+        }
+        .accessibilityIdentifier("insight.trendsComing")
     }
 
     private var calendar: Calendar { .current }
@@ -231,7 +260,14 @@ private struct BodyPage: View {
         let levels = MuscleIntensity.levels(loads: loads)
         let ranked = RankedMuscleLoad.ranked(loads)
         return VStack(spacing: 12) {
-            PGSegment(options: MuscleWindow.allCases.map { ($0, $0.displayName) }, selection: $window, onCard: true)
+            // The period is a setting of this card, so it is a small switch beside its title, unlike
+            // the page switcher at the top.
+            HStack {
+                Text("쓴 근육").font(PGFont.section)
+                Spacer()
+                PGMiniSegment(options: MuscleWindow.allCases.map { ($0, $0 == .week ? "7일" : $0.displayName) }, selection: $window)
+                    .accessibilityIdentifier("muscle.window")
+            }
             MuscleFigure(levels: levels, height: 210).frame(maxWidth: .infinity)
             if ranked.isEmpty {
                 Text(window == .today ? "오늘은 아직 운동하지 않았어요" : "최근 7일 기록이 없어요").font(PGFont.caption).muted()

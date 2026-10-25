@@ -80,10 +80,13 @@ struct RootTabView: View {
                 if workoutStore.activeWorkout != nil, !showingActive {
                     MiniWorkoutBar(store: workoutStore) { showingActive = true }
                 }
-                PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) {
-                    if workoutStore.activeWorkout != nil { showingActive = true } else { showingStart = true }
-                }
+                PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) { start() }
             }
+        }
+        .onChange(of: navigator.wantsStart) { _, wants in
+            guard wants else { return }
+            navigator.wantsStart = false
+            start()
         }
         // Fonts read the text size when a view is built, so a change in Settings rebuilds the screens;
         // the cap keeps fixed-height rows and the tab bar from breaking at the largest sizes.
@@ -133,6 +136,10 @@ struct RootTabView: View {
         #if DEBUG
         .task { applyDebugScreen() }
         #endif
+    }
+
+    private func start() {
+        if workoutStore.activeWorkout != nil { showingActive = true } else { showingStart = true }
     }
 
     #if DEBUG

@@ -119,6 +119,14 @@ struct RecoveryEstimator: Sendable {
         if readiness >= recoveringThreshold { return .recovering }
         return .fatigued
     }
+
+    /// Hours until `readiness` reaches `recoveredThreshold` with no more training: the residual load
+    /// keeps decaying by exp(-hours / timeConstantHours). 0 once recovered.
+    func hoursUntilRecovered(from readiness: Double) -> Double {
+        let residual = 1 - readiness, target = 1 - recoveredThreshold
+        guard residual > target, target > 0 else { return 0 }
+        return timeConstantHours * log(residual / target)
+    }
 }
 
 /// One-line conclusion for the recovery map: the most tired muscle and the overall recovery.

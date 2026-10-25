@@ -382,6 +382,7 @@ struct BodyTrendCard: View {
 /// by recovery state (coral, amber, blue; never the heat color), then each trained muscle as blocks.
 struct RecoveryMapCard: View {
     let store: WorkoutStore
+    @State private var opened: Group?
 
     var body: some View {
         let summary = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now))
@@ -411,28 +412,40 @@ struct RecoveryMapCard: View {
                 .frame(maxWidth: .infinity)
                 // Muscles trained together recover together; one row per shared value instead of
                 // the same 63% five times.
+                // Each row opens the details for those muscles.
                 VStack(spacing: 12) {
                     ForEach(Self.groups(summary.trained), id: \.label) { group in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(group.names).font(.pg(size: 12, weight: .bold)).lineLimit(2)
-                                Spacer(minLength: 8)
-                                Text(group.label).font(.pg(size: 12, weight: .bold)).monospacedDigit()
+                        Button { opened = group } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Text(group.names).font(.pg(size: 12, weight: .bold)).lineLimit(2)
+                                    Spacer(minLength: 8)
+                                    Text(group.label).font(.pg(size: 12, weight: .bold)).monospacedDigit()
+                                    PGChevron()
+                                }
+                                PGBlockBar(fraction: group.readiness, color: Color(hex: group.status.hex))
                             }
-                            PGBlockBar(fraction: group.readiness, color: Color(hex: group.status.hex))
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("recovery.row")
                     }
                 }
                 .transaction { $0.animation = nil }
             }
         }
         .pgCard()
+        .sheet(item: $opened) { MuscleRecoverySheet(group: $0, store: store) }
     }
 
     static func percent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded()))%" }
 
-    struct Group { let names: String; let label: String; let readiness: Double; let status: RecoveryStatus }
+    struct Group: Identifiable {
+        let names: String; let label: String; let readiness: Double; let status: RecoveryStatus
+        var members: [MuscleRecovery] = []
+        var id: String { label }
+    }
 
     /// Trained muscles grouped by the percentage shown, in the order they come (most tired first).
     static func groups(_ trained: [MuscleRecovery]) -> [Group] {
@@ -445,7 +458,7 @@ struct RecoveryMapCard: View {
         }
         return order.compactMap { label in
             guard let rs = members[label], let first = rs.first else { return nil }
-            return Group(names: rs.map(\.muscle.displayName).joined(separator: ", "), label: label, readiness: first.readiness, status: first.status)
+            return Group(names: rs.map(\.muscle.displayName).joined(separator: ", "), label: label, readiness: first.readiness, status: first.status, members: rs)
         }
     }
 }

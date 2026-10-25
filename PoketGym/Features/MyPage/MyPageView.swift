@@ -34,7 +34,15 @@ struct MyPageView: View {
     }
 
     @State private var sharing = false
+    @State private var editingProfile = false
+    @State private var openedSticker: Sticker?
+    @State private var openedDay: DaySelection?
     @AppStorage(StickerTitles.featuredKey) private var featuredID = ""
+    @AppStorage("myShelf") private var shelf: Shelf = .stickers
+    @Environment(ProfileStore.self) private var profile
+
+    /// What the grid at the bottom shows, like the tabs under a profile.
+    enum Shelf: String, CaseIterable { case stickers = "스티커", titles = "칭호", days = "기록" }
 
     var body: some View {
         NavigationStack(path: Binding(get: { navigator.myPath }, set: { navigator.myPath = $0 })) {
@@ -44,10 +52,10 @@ struct MyPageView: View {
                     .accessibilityLabel("설정")
                     .accessibilityIdentifier("mypage.settings")
             }) {
-                statsCard
-                physicalCard
-                strengthCard
-                stickerCard
+                profileHeader
+                highlights
+                shelfTabs
+                shelfContent
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MyRoute.self) { route in
@@ -70,191 +78,280 @@ struct MyPageView: View {
             ShareStudioView(content: ShareContent(summaryOf: store), store: store)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .sheet(isPresented: $editingProfile) {
+            ProfileEditView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        .sheet(item: $openedSticker) { sticker in
+            StickerDetailSheet(sticker: sticker, earned: store.firstEarnedDate(of: sticker.id))
+                .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        .sheet(item: $openedDay) { DayDetailSheet(store: store, day: $0.date).environment(\.theme, theme).preferredColorScheme(theme.colorScheme) }
     }
 
-    // MARK: Stats
+    // MARK: Profile
 
-    private var statsCard: some View {
+    /// Photo, then the three totals beside it; name and featured title under them. Tapping the photo
+    /// edits the profile, the same screen as in Settings.
+    private var profileHeader: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
+        let featured = StickerTitles.featured(id: featuredID, earned: store.earnedTitles)
+        let lifetime = WeightUnit.current.big(store.lifetimeTotalKg)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 0) {
-                stat("이번 달", "\(thisMonth.count)", "회")
-                stat("총 운동", "\(store.sessions.count)", "회")
-                stat("누적 무게", WeightUnit.current.big(store.lifetimeTotalKg).value, WeightUnit.current.big(store.lifetimeTotalKg).unit)
-            }
-            .accessibilityElement(children: .combine)
-            // Sharing the totals sits under the totals, not as a second icon next to settings.
-            if !store.sessions.isEmpty {
-                Button { sharing = true } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.up").font(.pg(size: 12, weight: .bold))
-                        Text("누적 기록 카드 만들기").font(.pg(size: 12, weight: .semibold))
-                        Spacer(minLength: 0)
-                        PGChevron()
-                    }
-                    .muted()
-                    .frame(minHeight: 28)
-                    .contentShape(Rectangle())
+            HStack(spacing: 14) {
+                Button { editingProfile = true } label: { avatar }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("프로필 편집")
+                    .accessibilityIdentifier("mypage.profile")
+                HStack(spacing: 0) {
+                    stat("이번 달", "\(thisMonth.count)", "회")
+                    stat("총 운동", "\(store.sessions.count)", "회")
+                    stat("누적 무게", lifetime.value, lifetime.unit)
                 }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Divider().overlay(.primary.opacity(0.1)).offset(y: -6) }
-                .accessibilityIdentifier("mypage.share")
+                .accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 8) {
+                Text(profile.displayName).font(PGFont.title).lineLimit(1)
+                if let featured {
+                    Text(featured.name).font(.pg(size: 11.5, weight: .bold)).lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
+                }
             }
         }
-        .pgCard()
+    }
+
+    private var avatar: some View {
+        Group {
+            if let photo = profile.photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                // The first letter of the name, or a person until a name is set.
+                Group {
+                    if let first = profile.name.trimmingCharacters(in: .whitespaces).first { Text(String(first)) }
+                    else { Image(systemName: "person.fill") }
+                }
+                .font(.pg(size: 24, weight: .black))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.primary.opacity(0.12))
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(Circle())
+        .padding(3)
+        .overlay(Circle().stroke(theme.text, lineWidth: 2))
     }
 
     private func stat(_ title: String, _ value: String, _ unit: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.pg(size: 12, weight: .bold)).muted()
-            PGNumber(value: value, unit: unit, size: 24)
+        VStack(spacing: 3) {
+            PGNumber(value: value, unit: unit, size: 22)
+            Text(title).font(.pg(size: 11, weight: .bold)).muted()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
-    // MARK: Physical
+    // MARK: Highlights
 
-    /// Medal figure on the left; score, grade, progress to the next grade and the two halves of the
-    /// score (body fat and muscle) on the right. Same header as the strength card.
-    private var physicalCard: some View {
-        NavigationLink(value: MyRoute.physical) {
-            VStack(alignment: .leading, spacing: PGMetric.gap) {
-                PGSectionHeader(title: "피지컬", more: true)
-                if let a = store.physicalAssessment {
-                    let next = PhysicalGrade.allCases.first { $0 > a.grade }
-                    HStack(alignment: .center, spacing: 16) {
-                        Image(a.grade.imageName).resizable().scaledToFit().frame(width: 78, height: 112)
-                        VStack(alignment: .leading, spacing: 9) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                PGNumber(value: "\(a.score)", unit: "점", size: 40)
-                                Text(a.grade.displayName).font(.pg(size: 13, weight: .black)).lineLimit(1).fixedSize()
-                                    .padding(.horizontal, 12).padding(.vertical, 5)
-                                    .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
-                            }
-                            if let next {
-                                let floor = Double(a.grade.minScore), goal = Double(next.minScore)
-                                PGMeter(title: "\(next.displayName)까지", value: "\(next.minScore - a.score)점",
-                                        fraction: (Double(a.score) - floor) / max(goal - floor, 1))
-                            }
-                            // The two measurements as plain numbers; a bar here only raised the question of what it measures.
-                            MetaLine(["체지방 \(a.composition.bodyFatPercent.formatted(.number.precision(.fractionLength(1))))%",
-                                      "FFMI \(a.composition.ffmi.formatted(.number.precision(.fractionLength(1))))"])
-                        }
-                    }
-                } else {
-                    HStack(spacing: 16) {
-                        Image("Brand/silhouette").resizable().scaledToFit().frame(width: 78, height: 112).opacity(0.25)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("측정하면 메달이 생겨요").font(PGFont.bodyBold)
-                            Text("키, 체중, 체지방률로 점수를 매겨요").font(.pg(size: 12)).muted()
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .pgCard()
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("mypage.physical")
-    }
-
-    // MARK: Strength
-
-    @ViewBuilder
-    private var strengthCard: some View {
-        let parts = store.strengthByPart
-        NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
-            VStack(alignment: .leading, spacing: PGMetric.gap) {
-                PGSectionHeader(title: "스트렝스", more: true)
-                if let overall = store.overallStrengthLevel {
-                    HStack(spacing: 16) {
-                        VStack(spacing: 4) {
-                            Image(overall.plateImageName).resizable().scaledToFit().frame(width: 74, height: 74)
-                                .shadow(color: .black.opacity(0.3), radius: 5, y: 3)
-                            Text(overall.displayName).font(PGFont.display(18))
-                            Text("종합").font(.pg(size: 10)).muted()
-                        }
-                        VStack(spacing: 9) {
-                            ForEach(StrengthPart.allCases) { part in
-                                partRow(part, level: parts.first { $0.part == part }?.assessment.level)
-                            }
-                        }
-                    }
-                } else {
-                    Text(store.bodyCompositions.isEmpty ? "체중과 성별을 입력하면 계산돼요" : "벤치프레스, 스쿼트 같은 운동을 기록하면 나와요")
-                        .font(PGFont.bodyBold)
-                }
-            }
-            .pgCard()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mypage.strength")
-    }
-
-    private func partRow(_ part: StrengthPart, level: StrengthLevel?) -> some View {
-        HStack(spacing: 8) {
-            Text(part.displayName).font(.pg(size: 12, weight: .bold)).frame(width: 34, alignment: .leading)
-            HStack(spacing: 3) {
-                ForEach(StrengthLevel.allCases, id: \.self) { l in
-                    Capsule().fill((level.map { l <= $0 } ?? false) ? theme.cardBar : Color.primary.opacity(0.16)).frame(height: 7)
-                }
-            }
-            Text(level?.displayName ?? "-").font(.pg(size: 11)).muted().frame(width: 30, alignment: .trailing)
-        }
-    }
-
-    // MARK: Stickers and titles
-
-    /// The sticker book with the newest stickers, and the titles they earned underneath.
-    private var stickerCard: some View {
+    /// One circle per place to go, each with the one value that matters there. A circle with a dashed
+    /// ring has nothing yet and says what to do.
+    private var highlights: some View {
+        let physical = store.physicalAssessment
+        let strength = store.overallStrengthLevel
         let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
-        let recent = store.recentStickers(limit: 4)
-        let earned = store.earnedTitles
-        return VStack(alignment: .leading, spacing: PGMetric.gap) {
-            NavigationLink(value: MyRoute.stickers) {
-                VStack(alignment: .leading, spacing: PGMetric.gap) {
-                    PGSectionHeader(title: "스티커 도감", detail: "\(progress.owned) / \(progress.total.formatted())", more: true)
-                    if recent.isEmpty {
-                        Image("Brand/silhouette").resizable().scaledToFit().frame(height: 58).opacity(0.18).frame(maxWidth: .infinity)
-                    } else {
-                        // Same-size tiles, so stickers of every shape line up.
-                        HStack(spacing: 8) {
-                            ForEach(recent) { sticker in
-                                StickerImage(sticker: sticker).padding(8)
-                                    .frame(maxWidth: .infinity).frame(height: 72)
-                                    .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
-                                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                            }
-                            ForEach(recent.count..<4, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 72) }
-                        }
-                    }
+        let latest = store.recentStickers(limit: 1).first
+        // Five fit across a phone, so they spread over the width instead of scrolling.
+        return HStack(alignment: .top, spacing: 0) {
+            NavigationLink(value: MyRoute.physical) {
+                highlight(physical.map { "피지컬 \($0.score)" } ?? "피지컬 측정", empty: physical == nil) {
+                    if let physical { Image(physical.grade.imageName).resizable().scaledToFit().padding(.vertical, 6) }
+                    else { Image(systemName: "plus").font(.pg(size: 18, weight: .bold)).muted() }
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .accessibilityIdentifier("mypage.physical")
+            NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
+                highlight(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스", empty: strength == nil) {
+                    if let strength { Image(strength.plateImageName).resizable().scaledToFit().padding(9) }
+                    else { Image(systemName: "plus").font(.pg(size: 18, weight: .bold)).muted() }
+                }
+            }
+            .accessibilityIdentifier("mypage.strength")
+            NavigationLink(value: MyRoute.stickers) {
+                highlight("도감 \(progress.owned)", empty: latest == nil) {
+                    if let latest { StickerImage(sticker: latest).padding(10) }
+                    else { Image("Brand/silhouette").resizable().scaledToFit().padding(12).opacity(0.25) }
+                }
+            }
             .accessibilityIdentifier("mypage.stickers")
             NavigationLink(value: MyRoute.titles) {
-                HStack(spacing: 8) {
-                    Text("칭호").font(.pg(size: 12, weight: .bold)).muted()
-                    if earned.isEmpty {
-                        Text("스티커를 모으면 받아요").font(.pg(size: 12)).muted()
-                    } else {
-                        let featured = StickerTitles.featured(id: featuredID, earned: earned)
-                        let others = earned.filter { $0.id != featured?.id }.suffix(2).reversed().map(\.name)
-                        ChipFlow(items: ([featured?.name].compactMap { $0 }) + others, highlight: featured?.name)
-                    }
-                    Spacer(minLength: 0)
-                    Text("\(earned.count) / \(StickerTitles.all().count)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
-                    PGChevron()
+                highlight("칭호", empty: store.earnedTitles.isEmpty) {
+                    Text("\(store.earnedTitles.count)").font(PGFont.display(20))
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("mypage.titles")
+            // Sharing the totals is a place too, not a second icon next to settings.
+            if !store.sessions.isEmpty {
+                Button { sharing = true } label: {
+                    highlight("기록 카드", empty: false) {
+                        Image(systemName: "square.and.arrow.up").font(.pg(size: 19, weight: .bold))
+                    }
+                }
+                .accessibilityIdentifier("mypage.share")
+            }
         }
-        .pgCard()
+        .buttonStyle(.plain)
+    }
+
+    private func highlight<Inside: View>(_ label: String, empty: Bool, @ViewBuilder inside: () -> Inside) -> some View {
+        VStack(spacing: 6) {
+            inside()
+                .frame(width: 58, height: 58)
+                .background(.primary.opacity(0.07), in: Circle())
+                .clipShape(Circle())
+                .padding(3)
+                .overlay(
+                    Circle().strokeBorder(.primary.opacity(empty ? 0.3 : 0.55),
+                                          style: StrokeStyle(lineWidth: 1.5, dash: empty ? [4, 3] : []))
+                )
+            Text(label).font(.pg(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Shelf
+
+    private var shelfTabs: some View {
+        HStack(spacing: 0) {
+            ForEach(Shelf.allCases, id: \.self) { item in
+                Button { withAnimation(.snappy) { shelf = item } } label: {
+                    Text(item.rawValue).font(.pg(size: 13, weight: .bold))
+                        .opacity(shelf == item ? 1 : 0.5)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(shelf == item ? theme.text : .clear).frame(height: 2)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(shelf == item ? .isSelected : [])
+                .accessibilityIdentifier("shelf.\(item.rawValue)")
+            }
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(.primary.opacity(0.12)).frame(height: 1) }
+        .padding(.bottom, -8)
+    }
+
+    @ViewBuilder
+    private var shelfContent: some View {
+        switch shelf {
+        case .stickers: stickerGrid
+        case .titles: titleShelf
+        case .days: dayGrid
+        }
+    }
+
+    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+
+    /// The newest stickers, like a grid of posts; the whole book is one row below.
+    @ViewBuilder
+    private var stickerGrid: some View {
+        let recent = store.recentStickers(limit: 12)
+        if recent.isEmpty {
+            firstWorkoutCard("운동을 마치면 들어 올린 무게만큼의\n스티커를 받아요")
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 6) {
+                ForEach(recent) { sticker in
+                    Button { openedSticker = sticker } label: {
+                        tile(date: store.firstEarnedDate(of: sticker.id)) { StickerImage(sticker: sticker) }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            moreLink("도감 전체 보기", value: .stickers, detail: "\(store.ownedStickerIDs.count) / \(store.stickerBook.progress(owned: store.ownedStickerIDs).total.formatted())")
+        }
+    }
+
+    @ViewBuilder
+    private var titleShelf: some View {
+        let earned = store.earnedTitles
+        if earned.isEmpty {
+            Text("스티커를 모으고 무게를 쌓으면 칭호를 받아요").font(.pg(size: 13)).muted()
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+        } else {
+            let featured = StickerTitles.featured(id: featuredID, earned: earned)
+            ChipFlow(items: ([featured?.name].compactMap { $0 }) + earned.filter { $0.id != featured?.id }.reversed().map(\.name),
+                     highlight: featured?.name)
+        }
+        moreLink("칭호 전체 보기", value: .titles, detail: "\(earned.count) / \(StickerTitles.all().count)")
+    }
+
+    /// Workout days, newest first, each shown by the first sticker of that day; tap for the day's diary.
+    @ViewBuilder
+    private var dayGrid: some View {
+        let calendar = Calendar.current
+        let days = Array(Set(store.sessions.map { calendar.startOfDay(for: $0.date) })).sorted(by: >).prefix(12)
+        if days.isEmpty {
+            firstWorkoutCard("운동한 날이 여기에 쌓여요")
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 6) {
+                ForEach(Array(days), id: \.self) { day in
+                    Button { openedDay = DaySelection(date: day) } label: {
+                        tile(date: day) {
+                            if let sticker = store.stickers(on: day).first { StickerImage(sticker: sticker) }
+                            else { Image(systemName: "dumbbell.fill").font(.pg(size: 22, weight: .bold)).muted() }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(day.formatted(.ko.month().day().weekday(.wide)))
+                }
+            }
+        }
+    }
+
+    private func tile<Inside: View>(date: Date?, @ViewBuilder inside: () -> Inside) -> some View {
+        inside()
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                if let date {
+                    Text(Self.shortDate(date)).font(.pg(size: 9.5, weight: .bold)).monospacedDigit().muted()
+                        .padding(.leading, 7).padding(.bottom, 5)
+                }
+            }
+    }
+
+    /// "10.25"
+    static func shortDate(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.month, .day], from: date)
+        return "\(c.month ?? 0).\(c.day ?? 0)"
+    }
+
+    private func moreLink(_ title: String, value: MyRoute, detail: String) -> some View {
+        NavigationLink(value: value) {
+            HStack(spacing: 6) {
+                Text(title).font(.pg(size: 13, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(detail).font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
+                PGChevron()
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Nothing collected yet: three locked stickers, what earns them, and the way to start.
+    private func firstWorkoutCard(_ message: String) -> some View {
+        PGEmptyCard(message: message, action: ("첫 운동 시작", { navigator.wantsStart = true })) {
+            HStack(spacing: 14) {
+                ForEach(["hippopotamus", "giraffe", "tiger"].compactMap { StickerCatalog.byID[$0] }) { sticker in
+                    StickerImage(sticker: sticker, locked: true).frame(width: 64, height: 50)
+                }
+            }
+        }
     }
 }
 

@@ -10,6 +10,8 @@ final class AppNavigator {
     var myPath: [MyRoute]
     /// A sticker the result screen just sent to today's calendar cell; the calendar bounces it in and clears it.
     var stuckSticker: String?
+    /// Set by a screen that offers "첫 운동 시작"; the root opens the start sheet and clears it.
+    var wantsStart = false
 
     init(tab: AppTab = .home, insightPage: InsightsView.Page = .today, myPath: [MyRoute] = []) {
         self.tab = tab
