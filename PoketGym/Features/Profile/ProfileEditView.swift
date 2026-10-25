@@ -36,13 +36,6 @@ struct ProfileEditView: View {
                             .foregroundStyle(theme.cardText)
                             .accessibilityIdentifier("profile.name")
                     }
-                    if let title = store.earnedTitles.last {
-                        HStack {
-                            Text("대표 칭호").font(PGFont.label).muted()
-                            Spacer()
-                            Text(title.name).font(PGFont.bodyBold)
-                        }
-                    }
                     Spacer()
                 }
                 .padding(PGMetric.screenPadding)

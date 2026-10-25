@@ -1,15 +1,10 @@
 import Foundation
 
-/// A themed set of stickers. Completing it earns `title`; large sets also earn `halfTitle` at half.
+/// A themed set of stickers.
 struct StickerCollection: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
-    let halfTitle: String?
-    let title: String
     let stickerIDs: [String]
-
-    /// Stickers needed for `halfTitle` (rounded up).
-    var halfCount: Int { (stickerIDs.count + 1) / 2 }
 
     func ownedCount(_ owned: Set<String>) -> Int {
         stickerIDs.filter(owned.contains).count

@@ -168,21 +168,17 @@ private struct DayCell: View {
         GeometryReader { proxy in
             let w = proxy.size.width
             ZStack(alignment: .topLeading) {
-                // One sticker per day keeps the month calm; the rest are counted, and the day sheet shows them all.
-                if let sticker = stickers.first {
+                // Stickers earned the same day overlap like a small pile; the day sheet shows them all.
+                let shown = Array(stickers.prefix(3))
+                let step = shown.count > 1 ? (w - 6) * 0.2 : 0
+                ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
                     Image(sticker.imageName).resizable().scaledToFit()
-                        .frame(width: w - 6, height: 38)
-                        .rotationEffect(.degrees(Self.tilt(day: day, index: 0)))
+                        .frame(width: w - 6 - step * CGFloat(shown.count - 1), height: 38)
+                        .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
                         .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1.5)
-                        .offset(x: 3, y: Self.height - 42)
+                        .offset(x: 3 + step * CGFloat(index), y: Self.height - 42 - CGFloat(index) * 2)
                 }
                 number.padding(.top, 3).padding(.leading, 4)
-                if stickers.count > 1 {
-                    Text("+\(stickers.count - 1)").font(.pg(size: 9, weight: .black)).monospacedDigit()
-                        .foregroundStyle(Paper.muted)
-                        .frame(width: w - 4, alignment: .trailing)
-                        .padding(.top, 5)
-                }
             }
         }
         .frame(height: Self.height)

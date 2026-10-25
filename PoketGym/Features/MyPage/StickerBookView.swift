@@ -22,7 +22,7 @@ struct StickerBookView: View {
         let shown = StickerCollections.all.filter { kind == nil || Self.kind(of: $0) == kind }
         switch sort {
         case .nearly:
-            // Fewest stickers left to the next title first; finished collections go last.
+            // Fewest stickers left to completion first; finished collections go last.
             let left = { (c: StickerCollection) in c.isComplete(owned: owned) ? Int.max : c.nextGoal(owned) - c.ownedCount(owned) }
             return shown.sorted { left($0) < left($1) }
         case .owned: return shown.sorted { $0.ownedCount(owned) > $1.ownedCount(owned) }
@@ -114,7 +114,7 @@ struct StickerBookView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Name, count and progress to the next title, small enough to sit three across.
+    /// Name, count and progress to completion, small enough to sit three across.
     private func collectionCard(_ collection: StickerCollection, owned: Set<String>) -> some View {
         let count = collection.ownedCount(owned)
         return VStack(alignment: .leading, spacing: 6) {
@@ -237,16 +237,12 @@ struct CollectionDetailView: View {
 }
 
 extension StickerCollection {
-    /// Stickers needed for the next title: half the set while the half title is still ahead, then all of it.
-    func nextGoal(_ owned: Set<String>) -> Int {
-        halfTitle != nil && ownedCount(owned) < halfCount ? halfCount : max(stickerIDs.count, 1)
-    }
+    /// Stickers needed to finish the set.
+    func nextGoal(_ owned: Set<String>) -> Int { max(stickerIDs.count, 1) }
 
-    /// "4종 모으면 칭호 발굴자", "7종 모두 모으면 칭호 레인저", or the title once complete.
+    /// "10종 모두 모으면 완성", or "완성" once every sticker is owned.
     func goalLine(_ owned: Set<String>) -> String {
-        if isComplete(owned: owned) { return "칭호 \(title) 받음" }
-        if let halfTitle, ownedCount(owned) < halfCount { return "\(halfCount)종 모으면 칭호 \(halfTitle)" }
-        return "\(stickerIDs.count)종 모두 모으면 칭호 \(title)"
+        isComplete(owned: owned) ? "완성" : "\(stickerIDs.count)종 모두 모으면 완성"
     }
 }
 

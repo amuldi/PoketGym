@@ -93,10 +93,10 @@ final class UpgradeTests: XCTestCase {
         XCTAssertEqual(Korean.and(["HRV", "수면"]), "HRV와 수면")
     }
 
-    func testCollectionGoalLineNamesTheNextTitle() throws {
+    func testCollectionGoalLineSaysWhatCompletesTheSet() throws {
         let predators = try XCTUnwrap(StickerCollections.all.first { $0.id == "predators" })
-        XCTAssertEqual(predators.goalLine([]), "\(predators.stickerIDs.count)종 모두 모으면 칭호 \(predators.title)")
-        XCTAssertEqual(predators.goalLine(Set(predators.stickerIDs)), "칭호 \(predators.title) 받음")
+        XCTAssertEqual(predators.goalLine([]), "\(predators.stickerIDs.count)종 모두 모으면 완성")
+        XCTAssertEqual(predators.goalLine(Set(predators.stickerIDs)), "완성")
         XCTAssertEqual(predators.nextGoal([]), predators.stickerIDs.count)
     }
 
@@ -186,7 +186,7 @@ final class CompletionPassTests: XCTestCase {
     }
 }
 
-/// The last UX pass: lift stickers people can picture, pound labels on titles, and chips in lists.
+/// The last UX pass: lift stickers people can picture and chips in lists.
 final class UXPassTests: XCTestCase {
     private func sticker(_ id: String, _ category: Sticker.Category, kg: Double) -> Sticker {
         Sticker(id: id, nameKo: id, category: category, counter: "마리", kg: kg, weightNote: "", credit: .inHouse)
@@ -200,14 +200,6 @@ final class UXPassTests: XCTestCase {
         }
         // Once the familiar one is owned, the others are still collectible.
         XCTAssertNotEqual(book.award(.lift, valueKg: 100, owned: ["dog"])?.sticker.id, "dog")
-    }
-
-    func testTitleProgressInPounds() {
-        let week = StickerTitles.all().first { $0.name == "주간 10톤" }!
-        let progress = TitleProgress(owned: [], bestWeekKg: 5_000, lifetimeKg: 0)
-        XCTAssertEqual(StickerTitles.progress(of: week, progress, unit: .lb).label, "11.0 / 22.0k lb")
-        XCTAssertEqual(StickerTitles.progress(of: week, progress, unit: .kg).label, "5.0 / 10톤")
-        XCTAssertEqual(StickerTitles.weightLabel(700, unit: .lb), "1,543lb")
     }
 
     func testMainMusclesStrongestFirst() {

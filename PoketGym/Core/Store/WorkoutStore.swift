@@ -365,7 +365,7 @@ final class WorkoutStore {
             .load(for: sessions, in: window.interval(now: now))
     }
 
-    // MARK: - Titles
+    // MARK: - Totals
 
     var lifetimeTotalKg: Double { memoized("lifetimeTotalKg") { sessions.reduce(0) { $0 + $1.volume } } }
 
@@ -376,10 +376,6 @@ final class WorkoutStore {
         let calendar = Self.weekCalendar
         let byWeek = Dictionary(grouping: sessions) { calendar.dateInterval(of: .weekOfYear, for: $0.date)?.start ?? $0.date }
         return byWeek.values.map { $0.reduce(0) { $0 + $1.volume } }.max() ?? 0
-    }
-
-    var earnedTitles: [StickerTitle] {
-        memoized("earnedTitles") { StickerTitles.earned(owned: ownedStickerIDs, bestWeekKg: bestWeekTotalKg, lifetimeKg: lifetimeTotalKg) }
     }
 
     // MARK: - Routines

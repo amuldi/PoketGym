@@ -44,7 +44,6 @@ final class PerformanceTests: XCTestCase {
         var results: [String: Double] = [:]
         results["home.week"] = time("home.week") { _ = s.weekTotalKg(containing: .now) }
         results["home.calendar"] = time("home.calendar (35 days)") { for d in 0..<35 { _ = s.stickers(on: .now.addingTimeInterval(-Double(d) * 86_400)) } }
-        results["home.title"] = time("home.titleProgress+earned") { _ = s.titleProgress; _ = s.earnedTitles }
         results["insight.recovery"] = time("insight.recovery") { _ = RecoveryEstimator().estimate(sessions: s.sessions, now: .now) }
         results["insight.trends"] = time("insight.conditionTrends") { _ = s.conditionTrends }
         results["insight.records"] = time("insight.personalRecords") { _ = s.personalRecords }
