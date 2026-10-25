@@ -4,7 +4,7 @@ import Foundation
 struct Sticker: Identifiable, Hashable, Sendable {
     enum Category: String, CaseIterable, Sendable {
         case animal, vehicle, object, military, aircraft, ship, structure
-        case mythical, legendaryWeapon
+        case legendaryWeapon
         case fighter, carrier, weapon, armored, tank, missile, dinosaur
 
         var displayName: String {
@@ -16,7 +16,6 @@ struct Sticker: Identifiable, Hashable, Sendable {
             case .aircraft: "항공기"
             case .ship: "선박"
             case .structure: "건축물"
-            case .mythical: "신화 속 생물"
             case .legendaryWeapon: "전설의 무기"
             case .fighter: "전투기"
             case .carrier: "항공모함"
@@ -28,13 +27,12 @@ struct Sticker: Identifiable, Hashable, Sendable {
             }
         }
 
-        /// Sort rank in the sticker book: animals, dinosaurs and myths come first.
+        /// Sort rank in the sticker book: animals and dinosaurs come first.
         var bookRank: Int {
             switch self {
             case .animal: 0
             case .dinosaur: 1
-            case .mythical: 2
-            default: 3
+            default: 2
             }
         }
     }
@@ -63,6 +61,6 @@ struct Sticker: Identifiable, Hashable, Sendable {
 
     var imageName: String { "Stickers/\(id)" }
     var isIllustration: Bool { credit.isInHouse }
-    /// A weight people can picture: not a myth, a legendary weapon or a fossil estimate.
-    var hasFamiliarWeight: Bool { ![.mythical, .legendaryWeapon, .dinosaur].contains(category) }
+    /// A weight people can picture: not a legendary weapon or a fossil estimate.
+    var hasFamiliarWeight: Bool { ![.legendaryWeapon, .dinosaur].contains(category) }
 }

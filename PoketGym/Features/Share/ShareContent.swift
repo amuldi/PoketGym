@@ -130,10 +130,8 @@ struct ShareContent {
 }
 
 extension Sticker {
-    /// Stickers kept off shared images: brand cars, and paintings that show nudity.
-    static let notShareableIDs: Set<String> = ["mermaid", "siren_mythology", "lamia", "selkie"]
-
-    var isShareable: Bool { category != .vehicle && !Self.notShareableIDs.contains(id) }
+    /// Stickers kept off shared images: brand cars.
+    var isShareable: Bool { category != .vehicle }
 }
 
 /// One movable element on the card. Position is the element center as a fraction of the canvas.
