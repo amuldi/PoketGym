@@ -62,18 +62,26 @@ extension View {
 /// Themed full-screen container: background, large display title, scrolling content. Once the
 /// title scrolls away a small title sticks to the top on the background color, so content never
 /// shows through under the status bar.
-struct PGScreen<Content: View, Trailing: View>: View {
+/// `pinned` (a page switcher) sits under the title and, once scrolled up to the small title, stays
+/// under it so the other pages are always one tap away.
+struct PGScreen<Content: View, Trailing: View, Pinned: View>: View {
     @Environment(\.theme) private var theme
     let title: String?
     let trailing: Trailing
+    let pinned: Pinned
     let content: Content
     @State private var titleOffset: CGFloat = 0
+    @State private var pinnedOffset: CGFloat = .infinity
 
-    init(title: String? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) {
+    init(title: String? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+         @ViewBuilder pinned: () -> Pinned = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
         self.trailing = trailing()
+        self.pinned = pinned()
         self.content = content()
     }
+
+    private var hasPinned: Bool { Pinned.self != EmptyView.self }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -93,6 +101,9 @@ struct PGScreen<Content: View, Trailing: View>: View {
                             }
                         }
                     }
+                    if hasPinned {
+                        pinned.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("pgscreen")).minY } action: { pinnedOffset = $0 }
+                    }
                     content
                 }
                 .padding(.horizontal, PGMetric.screenPadding)
@@ -103,14 +114,27 @@ struct PGScreen<Content: View, Trailing: View>: View {
             .coordinateSpace(name: "pgscreen")
             .scrollIndicators(.hidden)
             .onPreferenceChange(TitleOffsetKey.self) { titleOffset = $0 }
-            if let title { compactBar(title) }
+            // The copy appears only once the inline one has reached the small title; the small title
+            // shows with it, read from the switcher's position.
+            let pinnedShown = hasPinned && pinnedOffset < 44
+            VStack(spacing: 0) {
+                if let title { compactBar(title, shown: pinnedShown) }
+                if pinnedShown {
+                    pinned
+                        .padding(.horizontal, PGMetric.screenPadding).padding(.bottom, 8)
+                        .background(theme.bg.opacity(0.96))
+                        .foregroundStyle(theme.text)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: pinnedShown)
         }
     }
 
     /// Small sticky title; appears once the large title has scrolled up under it.
-    private func compactBar(_ title: String) -> some View {
-        let scrolled = titleOffset < -2
-        let compact = titleOffset < -40
+    private func compactBar(_ title: String, shown: Bool) -> some View {
+        let scrolled = shown || titleOffset < -2
+        let compact = shown || titleOffset < -40
         return Text(title).font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.text)
             .opacity(compact ? 1 : 0)
             .frame(maxWidth: .infinity).frame(height: 44)
@@ -349,6 +373,55 @@ struct PGSegment<Value: Hashable>: View {
         }
         .padding(3)
         .background(.primary.opacity(0.1), in: Capsule())
+    }
+}
+
+/// Small two- or three-way switch for a setting inside a card (a period, a unit), shaped unlike the
+/// full-width page switcher so the two never read as the same control.
+struct PGMiniSegment<Value: Hashable>: View {
+    @Environment(\.theme) private var theme
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                Button { withAnimation(.snappy) { selection = option.value } } label: {
+                    Text(option.title).font(.pg(size: 11, weight: .bold)).lineLimit(1)
+                        .padding(.horizontal, 10).frame(minHeight: 26)
+                        .foregroundStyle(selection == option.value ? theme.onAccent : .primary.opacity(0.6))
+                        .background { if selection == option.value { Capsule().fill(theme.accentColor) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option.value ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(.primary.opacity(0.1), in: Capsule())
+    }
+}
+
+/// What appears in a place that has nothing yet: a faint picture of what will be there, one line on
+/// how it fills, and at most one button for the easiest next step.
+struct PGEmptyCard<Art: View>: View {
+    let message: String
+    var action: (title: String, run: () -> Void)? = nil
+    @ViewBuilder let art: Art
+
+    var body: some View {
+        VStack(spacing: 12) {
+            art.frame(maxWidth: .infinity).allowsHitTesting(false).accessibilityHidden(true)
+            Text(message).font(.pg(size: 14, weight: .bold)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let action {
+                Button(action.title, action: action.run).buttonStyle(PGButtonStyle())
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .overlay(RoundedRectangle(cornerRadius: PGMetric.cardRadius, style: .continuous)
+            .strokeBorder(.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
     }
 }
 

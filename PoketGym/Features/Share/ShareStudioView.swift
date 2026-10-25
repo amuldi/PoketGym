@@ -192,15 +192,22 @@ struct ShareStudioView: View {
         }
     }
 
-    /// Only stickers earned in this workout can go on the card.
+    /// Only stickers earned in this workout can go on the card. Each tile says what it equals, since one workout
+    /// can bring a few that look alike at this size.
     private var stickersPanel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(content.stickers) { sticker in
                     Button { add(.sticker(sticker)) } label: {
-                        Image(sticker.imageName).resizable().scaledToFit().frame(width: 64, height: 64)
-                            .padding(4).background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(spacing: 5) {
+                            Image(sticker.imageName).resizable().scaledToFit().frame(height: 62)
+                            Text(sticker.caption).font(.system(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        .padding(8)
+                        .frame(width: 96)
+                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("\(sticker.caption) 추가")
                 }
             }

@@ -130,6 +130,45 @@ final class PoketGymUITests: XCTestCase {
         screenshot(app, "physical")
     }
 
+    /// Scrolled down the body page, the page switcher is still on screen and switches pages.
+    func testInsightPageSwitcherStaysWhenScrolled() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "insight", "PG_PAGE": "body"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["회복 지도"].waitForExistence(timeout: 5))
+        for _ in 0..<3 { app.swipeUp() }
+        screenshot(app, "insight-pinned")
+        let training = app.buttons.matching(NSPredicate(format: "label == %@", "훈련")).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(training, "a visible 훈련 switch after scrolling")
+        training?.tap()
+        XCTAssertTrue(app.staticTexts["최근 7일 볼륨"].waitForExistence(timeout: 5))
+    }
+
+    func testRecoveryRowOpensDetails() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "insight", "PG_PAGE": "body"]
+        app.launch()
+        let row = app.buttons["recovery.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["다 회복까지"].waitForExistence(timeout: 5))
+        screenshot(app, "recovery-sheet")
+    }
+
+    func testMyPageShelvesSwitch() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "mypage"]
+        app.launch()
+        let titles = app.buttons["shelf.칭호"]
+        XCTAssertTrue(titles.waitForExistence(timeout: 5))
+        titles.tap()
+        XCTAssertTrue(app.staticTexts["칭호 전체 보기"].waitForExistence(timeout: 5))
+        app.buttons["shelf.기록"].tap()
+        screenshot(app, "mypage-days")
+        app.buttons["shelf.스티커"].tap()
+        XCTAssertTrue(app.staticTexts["도감 전체 보기"].waitForExistence(timeout: 5))
+    }
+
     func testThemeCanBeChanged() {
         let app = XCUIApplication()
         app.launch()
