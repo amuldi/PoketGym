@@ -134,109 +134,151 @@ struct RoutineListView: View {
 
 // MARK: - Routine editing
 
-/// Exercises of a routine, one card each, with target sets and reps. The add and reorder buttons sit
-/// on top so they stay in reach however long the routine is. Used by the detail and the new-routine screens.
+private struct CardFramesKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+
+/// Exercises of a routine, one card each: the muscles it works, its name, and sets and reps with a
+/// small stepper. The add button sits on top; order is changed by pressing a card and dragging it up or down.
+/// Used by the detail and the new-routine screens.
 struct RoutineItemsEditor: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var items: [RoutineItem]
     let store: WorkoutStore
     let addIdentifier: String
     let onAdd: () -> Void
-    @State private var reordering = false
-    /// The value whose wheel is open, as "<item id>-sets" or "<item id>-reps". One at a time.
-    @State private var editing: String?
+    /// The card being dragged, where it started, and how far the finger has moved.
+    @State private var draggingID: String?
+    @State private var dragStartMidY: CGFloat = 0
+    @State private var dragTranslation: CGFloat = 0
+    @State private var frames: [String: CGRect] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            topBar
-            if items.isEmpty {
-                Text("종목을 추가하세요").font(PGFont.caption).muted().frame(maxWidth: .infinity, minHeight: 50)
-            } else if reordering {
-                reorderList
-            } else {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in card(index, item) }
-            }
-        }
-        .onChange(of: items.count) { if items.count < 2 { reordering = false } }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 8) {
             Button(action: onAdd) { Label("종목 추가", systemImage: "plus") }
                 .buttonStyle(PGButtonStyle(kind: .secondary, height: 44))
                 .accessibilityIdentifier(addIdentifier)
-            if items.count > 1 {
-                Button { reordering.toggle() } label: {
-                    Label(reordering ? "완료" : "순서 변경", systemImage: reordering ? "checkmark" : "arrow.up.arrow.down")
-                }
-                .buttonStyle(PGButtonStyle(kind: reordering ? .primary : .secondary, height: 44))
-                .accessibilityIdentifier("routine.reorder")
+            if items.isEmpty {
+                Text("종목을 추가하세요").font(PGFont.caption).muted().frame(maxWidth: .infinity, minHeight: 50)
+            }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                let lifted = draggingID == item.id
+                card(index, item)
+                    .accessibilityAction(named: "위로 이동") { move(index, by: -1) }
+                    .accessibilityAction(named: "아래로 이동") { move(index, by: 1) }
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: CardFramesKey.self, value: [item.id: proxy.frame(in: .named("routineItems"))])
+                    })
+                    // Press and hold lifts the card; drag it up or down and the others make room.
+                    .scaleEffect(lifted ? 1.03 : 1)
+                    .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 12, y: 6)
+                    .offset(y: lifted ? dragTranslation - ((frames[item.id]?.midY ?? dragStartMidY) - dragStartMidY) : 0)
+                    .zIndex(lifted ? 1 : 0)
+                    .gesture(reorderGesture(item.id))
             }
         }
-    }
-
-    /// Reorder mode: compact rows with drag handles, so a long routine fits on one screen.
-    private var reorderList: some View {
-        List {
-            ForEach(items) { item in
-                let exercise = store.exercise(id: item.exerciseID)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(1)
-                    if let exercise { Text(exercise.muscleSummary).font(.pg(size: 11)).lineLimit(1).muted() }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .listRowBackground(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous).fill(.primary.opacity(0.06)).padding(.vertical, 3))
-                .listRowSeparator(.hidden)
-            }
-            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .scrollDisabled(true)
-        .environment(\.editMode, .constant(.active))
-        .foregroundStyle(theme.text)
-        .frame(height: CGFloat(items.count) * 62)
+        .coordinateSpace(name: "routineItems")
+        .onPreferenceChange(CardFramesKey.self) { frames = $0 }
+        .sensoryFeedback(.impact(weight: .medium), trigger: draggingID) { _, new in new != nil }
+        .sensoryFeedback(.selection, trigger: items.map(\.id))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: items.map(\.id))
     }
 
     private func card(_ index: Int, _ item: RoutineItem) -> some View {
         let exercise = store.exercise(id: item.exerciseID)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 16, weight: .bold)).lineLimit(2)
-                    if let exercise { Text(exercise.muscleSummary).font(.pg(size: 12)).lineLimit(1).muted() }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                if let exercise {
+                    let levels = exercise.thumbnailLevels
+                    MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 84)
+                        .frame(width: 56, height: 84)
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 4)
-                // Removal, and order for those who prefer a menu, tucked into one place.
-                Menu {
-                    if item.weightKg == nil {
-                        Button { items[index].weightKg = lastTopSet(item) ?? WeightUnit.current.kg(from: WeightUnit.current.barWeight) } label: {
-                            Label("목표 무게 정하기", systemImage: "scalemass")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(2)
+                    if let exercise { Text(exercise.muscleSummary).font(.pg(size: 12)).lineLimit(1).muted() }
+                    HStack(spacing: 6) {
+                        Button { items.remove(at: index) } label: {
+                            Image(systemName: "trash").font(.pg(size: 15, weight: .bold)).foregroundStyle(.red)
+                                .frame(width: 44, height: 36).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(exercise?.displayName ?? "종목") 빼기")
+                        .accessibilityIdentifier("routine.removeExercise.\(item.id)")
+                        if item.weightKg == nil {
+                            Button { items[index].weightKg = lastTopSet(item) ?? WeightUnit.current.kg(from: WeightUnit.current.barWeight) } label: {
+                                Image(systemName: "scalemass").font(.pg(size: 15, weight: .bold))
+                                    .frame(width: 44, height: 36).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("목표 무게 정하기")
+                            .buttonStyle(.plain)
                         }
                     }
-                    if index > 0 { Button { move(index, by: -1) } label: { Label("위로", systemImage: "arrow.up") } }
-                    if index < items.count - 1 { Button { move(index, by: 1) } label: { Label("아래로", systemImage: "arrow.down") } }
-                    Button(role: .destructive) { items.remove(at: index) } label: { Label("종목 빼기", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis").font(.pg(size: 15, weight: .bold))
-                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                    .sensoryFeedback(.impact(weight: .light), trigger: items.count)
                 }
-                .accessibilityLabel("\(exercise?.displayName ?? "종목") 메뉴")
-            }
-            HStack(spacing: 10) {
-                valueTag("세트", key: "\(item.id)-sets", value: item.sets)
-                valueTag("회", key: "\(item.id)-reps", value: item.reps)
-            }
-            if let editing, editing.hasPrefix("\(item.id)-") {
-                if editing.hasSuffix("-sets") { wheel(1...10, selection: $items[index].sets) }
-                else { wheel(1...50, selection: $items[index].reps) }
+                Spacer(minLength: 4)
+                VStack(spacing: 4) {
+                    stepper("세트", value: item.sets, range: 1...10) { items[index].sets = $0 }
+                    stepper("횟수", value: item.reps, range: 1...50) { items[index].reps = $0 }
+                }
             }
             // Most items follow last time's weight; the line appears only once a target is set.
             if item.weightKg != nil { weightCounter(index, item) }
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+    }
+
+    /// "세트 − 3 +": a labeled stepper that is always visible, so a value is one tap away.
+    private func stepper(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 0) {
+            Text(title).font(.pg(size: 11, weight: .bold)).muted().frame(width: 32, alignment: .leading).padding(.leading, 8)
+            stepButton("minus", label: "\(title) 빼기", enabled: value > range.lowerBound) { set(max(value - 1, range.lowerBound)) }
+            Text("\(value)").font(.pg(size: 15, weight: .black)).monospacedDigit().frame(minWidth: 26)
+                .accessibilityLabel("\(title) \(value)")
+            stepButton("plus", label: "\(title) 더하기", enabled: value < range.upperBound) { set(min(value + 1, range.upperBound)) }
+        }
+        .frame(height: 36)
+        .background(.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.pg(size: 13, weight: .bold)).frame(width: 34, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.3)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    private func reorderGesture(_ id: String) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(coordinateSpace: .named("routineItems")))
+            .onChanged { value in
+                guard case .second(true, let drag) = value else { return }
+                if draggingID != id {
+                    draggingID = id
+                    dragStartMidY = frames[id]?.midY ?? 0
+                    dragTranslation = 0
+                }
+                guard let drag else { return }
+                dragTranslation = drag.translation.height
+                let center = dragStartMidY + drag.translation.height
+                guard let from = items.firstIndex(where: { $0.id == id }),
+                      let to = items.firstIndex(where: { $0.id != id && (frames[$0.id].map { $0.minY...$0.maxY ~= center } ?? false) }),
+                      to != from else { return }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                    items.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+                }
+            }
+            .onEnded { _ in
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { draggingID = nil; dragTranslation = 0 }
+            }
     }
 
     /// Last time's heaviest working set of the item's exercise.
@@ -281,40 +323,6 @@ struct RoutineItemsEditor: View {
         guard items.indices.contains(target) else { return }
         items.swapAt(index, target)
     }
-
-    /// The number and its unit; tapping opens the wheel below, tapping again closes it.
-    private func valueTag(_ title: String, key: String, value: Int) -> some View {
-        let open = editing == key
-        return Button { editing = open ? nil : key } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(value)").font(.pg(size: 22, weight: .black)).monospacedDigit()
-                Text(title).font(.pg(size: 12, weight: .bold)).opacity(0.7)
-                Image(systemName: "chevron.down").font(.pg(size: 11, weight: .bold)).opacity(0.6)
-                    .rotationEffect(.degrees(open ? 180 : 0))
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(open ? AnyShapeStyle(theme.onAccent) : AnyShapeStyle(.primary))
-            .background(open ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(.primary.opacity(0.1)),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title) \(value)")
-        .accessibilityHint(open ? "눌러서 닫기" : "눌러서 숫자 고르기")
-        .accessibilityAddTraits(open ? .isSelected : [])
-    }
-
-    private func wheel(_ range: ClosedRange<Int>, selection: Binding<Int>) -> some View {
-        Picker("", selection: selection) {
-            ForEach(range, id: \.self) { Text("\($0)").font(.pg(size: 20, weight: .black)).tag($0) }
-        }
-        .pickerStyle(.wheel)
-        .labelsHidden()
-        .frame(height: 120).clipped()
-        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .transition(.opacity)
-    }
 }
 
 struct RoutineDetailView: View {
@@ -338,8 +346,7 @@ struct RoutineDetailView: View {
     var body: some View {
         let routine = current
         PGScreen {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                     Button { startRename() } label: {
                         HStack(spacing: 6) {
                             Text(routine.name).font(.pg(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
@@ -350,15 +357,15 @@ struct RoutineDetailView: View {
                     .accessibilityLabel("루틴 이름 \(routine.name), 바꾸기")
                     .accessibilityIdentifier("routine.rename")
                     MetaLine(["\(routine.items.count)종목", "\(routine.items.reduce(0) { $0 + $1.sets })세트"])
-                }
-                Spacer()
-                let levels = store.muscleLevels(for: routine)
-                MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 64)
             }
-            Button(action: start) { Label("운동 시작", systemImage: "play.fill") }
-                .buttonStyle(PGButtonStyle())
-                .accessibilityIdentifier("routine.start")
-            RoutineItemsEditor(items: items, store: store, addIdentifier: "routine.addExercise") { showingPicker = true }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Start and the exercise list sit close, as one block, under the page's wider section gap.
+            VStack(spacing: 12) {
+                Button(action: start) { Label("운동 시작", systemImage: "play.fill") }
+                    .buttonStyle(PGButtonStyle())
+                    .accessibilityIdentifier("routine.start")
+                RoutineItemsEditor(items: items, store: store, addIdentifier: "routine.addExercise") { showingPicker = true }
+            }
             if let errorMessage { Text(errorMessage).font(PGFont.caption).foregroundStyle(.red) }
             Button("루틴 삭제", role: .destructive) { confirmingDelete = true }
                 .font(.pg(size: 13, weight: .bold)).foregroundStyle(.red)

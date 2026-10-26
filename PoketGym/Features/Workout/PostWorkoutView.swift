@@ -26,24 +26,9 @@ struct PostWorkoutView: View {
         #endif
     }
 
-    /// Two questions, three without the Health app: how hard it was, how the user felt, and last
-    /// night's sleep only when the watch did not already record it. 피로 is not asked separately;
-    /// it moved with 컨디션 in nearly every answer, so it is read off the condition answer.
-    private var questions: [ConditionSurvey.Question] {
-        [.effort, .condition] + (recordedSleep == nil ? [.sleep] : [])
-    }
-
-    /// Last night's sleep from the Health app as the survey's 1...5 scale, when there is one.
-    private var recordedSleep: Int? {
-        guard let hours = store.health?.latest?.sleepHours else { return nil }
-        switch hours {
-        case ..<4: return 1
-        case ..<5: return 2
-        case ..<6: return 3
-        case ..<7: return 4
-        default: return 5
-        }
-    }
+    /// All four check-in questions, so the suggestions and the readiness score rest on what the user
+    /// actually said: how hard it was, how tired they were going in, how they felt, and last night's sleep.
+    private var questions: [ConditionSurvey.Question] { ConditionSurvey.Question.allCases }
 
     /// Every sticker earned, in the order the pack shows them.
     private var awards: [StickerAward] { completion.allAwards }
@@ -72,11 +57,7 @@ struct PostWorkoutView: View {
 
     private func answer(_ value: Int) {
         answers.append(value)
-        guard answers.count == questions.count else { return }
-        let given = Dictionary(uniqueKeysWithValues: zip(questions, answers))
-        let condition = given[.condition] ?? 3
-        let survey = ConditionSurvey(effort: given[.effort] ?? 3, fatigue: 6 - condition, condition: condition,
-                                     sleep: given[.sleep] ?? recordedSleep ?? 3)
+        guard answers.count == questions.count, let survey = ConditionSurvey(answers: answers) else { return }
         store.submitSurvey(survey, for: completion.session.id)
         afterSurvey()
     }
@@ -112,33 +93,26 @@ private struct SurveyPage: View {
                     Capsule().fill(i < answered ? theme.bgBar : theme.text.opacity(0.2)).frame(height: 5)
                 }
                 Button("설문 건너뛰기", action: onSkip)
-                    .font(.pg(size: 13, weight: .bold)).opacity(0.7).padding(.leading, 12)
+                    .font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize().opacity(0.7).padding(.leading, 12)
             }
             .padding(.top, 8)
-            VStack(spacing: 14) {
-                mysterySticker
-                HStack {
-                    summary("총 무게", completion.session.volume.weightNumber, WeightUnit.current.symbol)
-                    Spacer()
-                    summary("세트", "\(completion.session.sets.count)", nil)
-                    Spacer()
-                    summary("종목", "\(Set(completion.session.sets.map(\.exerciseID)).count)", nil)
-                }
+            // The silhouette takes whatever room the question leaves, so the question and its answers
+            // stay together at the bottom within thumb reach on any screen height.
+            mysterySticker
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(answered + 1)/\(questions.count)").font(PGFont.label).monospacedDigit().muted()
+                Text(question.title).font(PGFont.question).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity)
-            .pgCard()
-            // Tall screens give the extra room to the silhouette, not to a gap above the question.
-            .layoutPriority(1)
-            Spacer(minLength: 0)
-            Text(question.title).font(PGFont.question).frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 10) {
+            .padding(.top, 4)
+            VStack(spacing: 8) {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     Button { onAnswer(index + 1) } label: {
                         HStack(spacing: 12) {
                             Text(option).font(.pg(size: 16, weight: .bold))
                             Spacer()
                         }
-                        .padding(.horizontal, 16).frame(height: 54)
+                        .padding(.horizontal, 16).frame(height: 50)
                         .foregroundStyle(theme.cardText)
                         .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
@@ -148,13 +122,6 @@ private struct SurveyPage: View {
         }
         .padding(.horizontal, PGMetric.screenPadding)
         .padding(.bottom, 20)
-    }
-
-    private func summary(_ title: String, _ value: String, _ unit: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(PGFont.label).muted()
-            PGNumber(value: value, unit: unit, size: 26)
-        }
     }
 
     /// The sticker waiting behind the survey, shown only as a silhouette so the reveal still surprises.
@@ -167,16 +134,16 @@ private struct SurveyPage: View {
                 if let first = awards.first {
                     Image(first.sticker.imageName).renderingMode(.template).resizable().scaledToFit()
                         .foregroundStyle(theme.cardText.opacity(0.9))
-                        .frame(maxWidth: 210, maxHeight: 190)
+                        .frame(maxWidth: 240, maxHeight: 260)
                         .padding(.vertical, 20)
                         .rotationEffect(.degrees(-6))
                         .overlay(Text("?").font(PGFont.display(54)).foregroundStyle(theme.cardColor))
                 } else {
-                    Image("Brand/mm_victory").resizable().scaledToFit().frame(maxHeight: 190)
+                    Image("Brand/mm_victory").resizable().scaledToFit().frame(maxHeight: 260)
                         .padding(.vertical, 20)
                 }
             }
-            .frame(minHeight: 170, maxHeight: 240)
+            .frame(minHeight: 150, maxHeight: .infinity)
             .clipped()
             // The stickers are already earned; the survey only sharpens next time's suggestions.
             VStack(spacing: 3) {

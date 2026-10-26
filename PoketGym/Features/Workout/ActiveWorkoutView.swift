@@ -57,20 +57,22 @@ struct ActiveWorkoutView: View {
         ZStack {
             theme.bg.ignoresSafeArea()
             if let workout = store.activeWorkout {
+                ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         stats(workout)
                         if workout.exerciseIDs.isEmpty {
                             emptyState
                         } else {
+                            // The routine's own order. Only the exercise being done is open; finished and
+                            // coming ones fold to one line, so the whole session fits on one screen.
                             VStack(spacing: PGMetric.gap) {
                                 let focused = focusedID(workout)
-                                if let focused { card(focused, workout: workout) }
-                                let others = workout.exerciseIDs.filter { $0 != focused }
-                                if !others.isEmpty {
-                                    Text("다음 종목 \(others.count)개").font(PGFont.section)
-                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                                    ForEach(others, id: \.self) { id in folded(id, workout: workout) }
+                                ForEach(workout.exerciseIDs, id: \.self) { id in
+                                    Group {
+                                        if id == focused { card(id, workout: workout) } else { folded(id, workout: workout) }
+                                    }
+                                    .id(id)
                                 }
                                 addExerciseButton
                             }
@@ -80,9 +82,13 @@ struct ActiveWorkoutView: View {
                     .padding(.top, 4).padding(.bottom, 24)
                     .foregroundStyle(theme.text)
                 }
+                .onChange(of: selected) { _, id in
+                    if let id { withAnimation(.snappy) { scroller.scrollTo(id, anchor: .top) } }
+                }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { dock(workout) }
+                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -345,14 +351,29 @@ struct ActiveWorkoutView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("workout.row.\(id).\(offset)")
             }
-            Button { addRow(id) } label: {
-                PGIconLabel(title: "세트 추가", icon: .plus, size: 14).font(.pg(size: 14, weight: .bold))
-                    .foregroundStyle(progress)
-                    .frame(maxWidth: .infinity).frame(height: 44)
-                    .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                Button { addRow(id) } label: {
+                    PGIconLabel(title: "세트 추가", icon: .plus, size: 14).font(.pg(size: 14, weight: .bold))
+                        .foregroundStyle(progress)
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("workout.addSet")
+                // Everything left of this exercise logged in one go, e.g. when the sets were done as planned.
+                if !pending.isEmpty {
+                    Button { completeExercise(id) } label: {
+                        Label("종목 전체 완료", systemImage: "checkmark.circle").font(.pg(size: 14, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(.primary.opacity(0.1), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("남은 \(pending.count)세트를 계획한 값으로 한 번에 기록해요")
+                    .accessibilityIdentifier("workout.completeExerciseButton")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("workout.addSet")
         }
         .pgCard(padding: 16)
     }
@@ -427,6 +448,7 @@ struct ActiveWorkoutView: View {
                 .frame(width: Row.weight)
             inputTile("\(draft?.reps ?? 0)", id: id, offset: offset, isCurrent: isCurrent, kind: "reps")
                 .frame(width: Row.reps)
+            // The circle logs this row, the same as the dock button does for the current one.
             Button { log(id, offset: offset) } label: { CheckCircle(state: isCurrent ? .current : .waiting) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("세트 \(number + 1) 완료")
@@ -760,6 +782,10 @@ struct ActiveWorkoutView: View {
         }
         plans[id] = []
         rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
+        // Open the next exercise that still has sets; the finished one folds up behind it.
+        if let workout = store.activeWorkout, let next = workout.exerciseIDs.first(where: { $0 != id && !plan(for: $0).isEmpty }) {
+            selected = next
+        }
     }
 
     /// Takes a logged set back into the plan so it can be corrected.
@@ -900,9 +926,9 @@ private struct ProgressMark: View {
     }
 }
 
-/// The set button turned rest timer: a capsule of water that drains as the rest runs out, with the
-/// time left on the water and −15, +15 and 건너뛰기 as solid chips on top, so the moving edge never
-/// cuts through a button's label. Closes itself shortly after reaching zero.
+/// The set button turned rest timer: a solid capsule in the accent with the time left in big numbers,
+/// −15, +15 and 건너뛰기 on the right, and a thin line along the bottom that runs down with the rest.
+/// Closes itself shortly after reaching zero.
 private struct RestWave: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -914,35 +940,17 @@ private struct RestWave: View {
     let onDone: () -> Void
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { context in
+        // The line glides at 30 fps; with reduced motion it steps once a second, like the number.
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30, paused: false)) { context in
             let remaining = max(timer.end.timeIntervalSince(context.date), 0)
             let fraction = timer.length > 0 ? remaining / timer.length : 0
-            let t = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { proxy in
-                let water = proxy.size.width * fraction
-                ZStack(alignment: .leading) {
-                    Capsule().fill(trackFill)
-                    labels(remaining: remaining, color: trackInk)
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(fill)
-                        labels(remaining: remaining, color: ink)
-                    }
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: water)
-                            .overlay(alignment: .trailing) {
-                                if fraction > 0 && fraction < 1 {
-                                    WaveEdge(phase: reduceMotion ? 0 : t * 4).frame(width: 8).offset(x: 7)
-                                }
-                            }
-                    }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(remaining == 0 ? "휴식 끝" : "휴식").font(.pg(size: 11, weight: .bold)).opacity(0.75)
+                    Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
                 }
-                .clipShape(Capsule())
-            }
-            .frame(height: 64)
-            .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
-        }
-        .overlay(alignment: .trailing) {
-            HStack(spacing: 6) {
+                .accessibilityHidden(true)
+                Spacer(minLength: 4)
                 chip("−15", width: 52) { onAdjust(-15) }
                     .accessibilityLabel("휴식 15초 줄이기").accessibilityIdentifier("workout.subtractRest")
                 chip("+15", width: 52) { onAdjust(15) }
@@ -950,34 +958,33 @@ private struct RestWave: View {
                 chip("건너뛰기", width: 76, action: onSkip)
                     .accessibilityLabel("휴식 건너뛰기").accessibilityIdentifier("workout.skipRest")
             }
-            .padding(.trailing, 10)
+            .padding(.leading, 22).padding(.trailing, 10)
+            .frame(height: 64)
+            .foregroundStyle(ink)
+            .background(fill, in: Capsule())
+            .overlay(alignment: .bottom) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(ink.opacity(0.25))
+                        Capsule().fill(ink).frame(width: proxy.size.width * fraction)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.horizontal, 24).padding(.bottom, 6)
+                .accessibilityHidden(true)
+            }
+            .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private var trackFill: Color { theme.card == theme.background ? theme.text.opacity(0.12) : theme.cardColor }
-    private var trackInk: Color { theme.card == theme.background ? theme.text : theme.cardText }
-
-    private func labels(remaining: TimeInterval, color: Color) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(remaining == 0 ? "휴식 끝" : "휴식").font(.pg(size: 11, weight: .bold)).opacity(0.8)
-                Text(Self.format(remaining)).font(PGFont.display(24)).monospacedDigit().lineLimit(1)
-            }
-            Spacer(minLength: 4)
-        }
-        .foregroundStyle(color)
-        .padding(.leading, 22).padding(.trailing, 10)
-        .accessibilityHidden(true)
-    }
-
-    /// Solid chip in the background color, readable over the water and the drained part alike.
+    /// Chip in a lighter tone of the capsule's ink, readable on the solid fill.
     private func chip(_ title: String, width: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize().monospacedDigit()
                 .frame(width: width, height: 40)
-                .foregroundStyle(theme.text)
-                .background(theme.bg.opacity(0.88), in: Capsule())
+                .foregroundStyle(ink)
+                .background(ink.opacity(0.16), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -986,24 +993,5 @@ private struct RestWave: View {
     static func format(_ seconds: TimeInterval) -> String {
         let s = Int(seconds.rounded(.up))
         return String(format: "%d:%02d", s / 60, s % 60)
-    }
-}
-
-/// Vertical ripple at the front edge of draining water.
-private struct WaveEdge: Shape {
-    var phase: Double
-    var animatableData: Double { get { phase } set { phase = newValue } }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        var y = rect.minY
-        while y <= rect.maxY {
-            path.addLine(to: CGPoint(x: rect.minX + (1 + sin(y / 14 * 2 * .pi + phase)) * rect.width / 2, y: y))
-            y += 1
-        }
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
     }
 }

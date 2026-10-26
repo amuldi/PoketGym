@@ -13,7 +13,7 @@ struct InsightsView: View {
         NavigationStack {
             // The page switcher stays under the small title once scrolled, so another page is one tap away.
             PGScreen(title: "INSIGHT", pinned: {
-                PGSegment(options: [(.today, "오늘"), (.training, "훈련"), (.body, "몸")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
+                PGSegment(options: [(.today, "Today"), (.training, "Training"), (.body, "Body")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
                     .accessibilityIdentifier("insight.segment")
             }) {
                 switch navigator.insightPage {
