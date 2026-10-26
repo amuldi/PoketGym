@@ -3,7 +3,6 @@ import SwiftUI
 /// Five colors define a theme (background, card, two accents, ink); everything else is derived from them.
 struct Theme: Identifiable, Hashable, Sendable {
     let id: String
-    /// Name shown in the theme picker.
     let name: String
     let background: UInt32
     let card: UInt32
@@ -88,30 +87,8 @@ struct Theme: Identifiable, Hashable, Sendable {
 }
 
 extension Theme {
-    static let all: [Theme] = [
-        Theme(id: "MONO", name: "모노", background: 0x0D0D0E, card: 0x222325, accent: 0xF4F4F2, accent2: 0x9A9DA1, ink: 0x0D0D0E),
-        Theme(id: "COBALT", name: "코발트", background: 0x0F2F6B, card: 0x0E58B6, accent: 0xF6B3C4, accent2: 0x91B2F0, ink: 0x0A1F4A),
-        Theme(id: "KRAFT", name: "크래프트", background: 0xCFC9BD, card: 0x3F3C3A, accent: 0xEB5D56, accent2: 0x708CB2, ink: 0x252322),
-        Theme(id: "SALMON", name: "살몬", background: 0xE7DAC8, card: 0xDF5D56, accent: 0x070505, accent2: 0xE7DAC8, ink: 0x070505),
-        Theme(id: "BURGUNDY", name: "버건디", background: 0x090203, card: 0x991D17, accent: 0x60AD3F, accent2: 0x2C8ED4, ink: 0x090203),
-        Theme(id: "ROSE", name: "로제", background: 0x0F0D0D, card: 0xED83B3, accent: 0x0F0D0D, accent2: 0x6F4255, ink: 0x0F0D0D),
-        Theme(id: "LEMON", name: "레몬", background: 0x050506, card: 0xD7DD2F, accent: 0x050506, accent2: 0x1F7FA8, ink: 0x050506),
-        Theme(id: "BERRY", name: "베리", background: 0x25211C, card: 0xA62754, accent: 0xE4C92C, accent2: 0xEBEBEB, ink: 0x25211C),
-        Theme(id: "INDIGO", name: "인디고", background: 0xD0CBC2, card: 0x2A427D, accent: 0xE26B47, accent2: 0xD0CBC2, ink: 0x122247),
-        Theme(id: "LIME", name: "라임", background: 0x060706, card: 0x364524, accent: 0xABFE4F, accent2: 0x6E993D, ink: 0x060706),
-        Theme(id: "BUTTER", name: "버터", background: 0xD8D13A, card: 0x6B88C4, accent: 0x060506, accent2: 0xE8DF30, ink: 0x060506),
-        Theme(id: "TEAL", name: "틸", background: 0xD0DAD4, card: 0x066279, accent: 0x030605, accent2: 0xD0DAD4, ink: 0x0F221B),
-        Theme(id: "OCEAN", name: "오션", background: 0x2E6078, card: 0x1A1C1D, accent: 0xEF6C62, accent2: 0xD8CCB0, ink: 0x1A1C1D),
-        Theme(id: "SAND", name: "샌드", background: 0xDAD3C0, card: 0x2A5E8C, accent: 0xDAD3C0, accent2: 0x282523, ink: 0x302C2A),
-    ]
-
-    static let `default` = all[0]
-
-    /// The picker's first row: six looks that differ from each other, dark and light.
-    static let recommendedIDs = ["MONO", "COBALT", "LIME", "KRAFT", "SALMON", "INDIGO"]
-    static var recommended: [Theme] { recommendedIDs.compactMap { id in all.first { $0.id == id } } }
-
-    static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? .default }
+    /// The app has one look.
+    static let `default` = Theme(id: "MONO", name: "모노", background: 0x0D0D0E, card: 0x222325, accent: 0xF4F4F2, accent2: 0x9A9DA1, ink: 0x0D0D0E)
 }
 
 extension Color {
@@ -134,7 +111,3 @@ extension EnvironmentValues {
     }
 }
 
-/// Persists the chosen theme id across launches.
-enum ThemeStorage {
-    static let key = "theme"
-}

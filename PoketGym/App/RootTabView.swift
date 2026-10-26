@@ -47,7 +47,6 @@ struct RootTabView: View {
     @State private var nutrition = RootTabView.makeNutrition()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
     /// Read here only so a unit change rebuilds every screen with the new unit.
     @AppStorage(WeightUnit.storageKey) private var unitRaw = WeightUnit.kg.rawValue
 
@@ -71,7 +70,7 @@ struct RootTabView: View {
     private var surface: SurfaceStyle { .flat }
 
     private var theme: Theme {
-        Theme.named(ProcessInfo.processInfo.environment["PG_THEME"] ?? themeID)
+        Theme.default
     }
 
     var body: some View {

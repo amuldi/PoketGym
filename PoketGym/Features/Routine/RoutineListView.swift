@@ -205,10 +205,9 @@ struct RoutineItemsEditor: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(2)
                     if let exercise { Text(exercise.muscleSummary).font(.pg(size: 12)).lineLimit(1).muted() }
-                    // Press and drag this to move the exercise up or down.
+                    // Says the card can be moved: press anywhere on it and drag up or down.
                     Image(systemName: "arrow.up.arrow.down").font(.pg(size: 15, weight: .bold)).opacity(0.55)
                         .frame(width: 44, height: 36, alignment: .leading).contentShape(Rectangle())
-                        .highPriorityGesture(reorderGesture(item.id, hold: 0.12))
                         .accessibilityLabel("순서 바꾸기")
                         .accessibilityIdentifier("routine.reorder.\(item.id)")
                 }
@@ -250,8 +249,8 @@ struct RoutineItemsEditor: View {
         .accessibilityLabel(label)
     }
 
-    private func reorderGesture(_ id: String, hold: Double = 0.3) -> some Gesture {
-        LongPressGesture(minimumDuration: hold)
+    private func reorderGesture(_ id: String) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.3)
             .sequenced(before: DragGesture(coordinateSpace: .named("routineItems")))
             .onChanged { value in
                 guard case .second(true, let drag) = value else { return }

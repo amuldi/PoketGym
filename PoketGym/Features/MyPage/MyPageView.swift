@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MyRoute: Hashable {
-    case settings, theme, library, physical, strength, stickers, nutrition
+    case settings, library, physical, strength, stickers, nutrition
     case collection(String)
 }
 
@@ -21,7 +21,6 @@ struct MyPageView: View {
             if value.hasPrefix("collection:") { return .collection(String(value.dropFirst(11))) }
             switch value {
             case "settings": return .settings
-            case "theme": return .theme
             case "library": return .library
             case "physical": return .physical
             case "strength": return .strength
@@ -61,7 +60,6 @@ struct MyPageView: View {
             .navigationDestination(for: MyRoute.self) { route in
                 switch route {
                 case .settings: SettingsView(store: store)
-                case .theme: ThemePickerView()
                 case .library: ExerciseLibraryView(exercises: store.exercises)
                 case .physical: PhysicalLevelView(store: store)
                 case .strength: StrengthLevelView(store: store)

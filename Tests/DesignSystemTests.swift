@@ -3,49 +3,34 @@ import XCTest
 @testable import PoketGym
 
 final class DesignSystemTests: XCTestCase {
-    func testThemeIDsAreUniqueAndDefaultIsMono() {
-        XCTAssertEqual(Set(Theme.all.map(\.id)).count, Theme.all.count)
-        XCTAssertEqual(Theme.all.count, 14)
+    func testTheCoreLookIsMono() {
         XCTAssertEqual(Theme.default.id, "MONO")
-        XCTAssertEqual(Theme.named("nope").id, "MONO")
-        XCTAssertEqual(Set(Theme.all.map(\.name)).count, Theme.all.count)
+        XCTAssertFalse(Theme.default.isLight)
     }
 
-    /// Text, secondary text and button labels must be readable in every theme.
+    /// Text, secondary text and button labels must be readable on the theme's surfaces.
     func testTextIsReadableOnEveryThemeSurface() {
-        for theme in Theme.all {
-            for surface in [theme.background, theme.card] {
-                let text = theme.textHex(on: surface)
-                XCTAssertGreaterThanOrEqual(Theme.contrast(surface, text), 4.5, "\(theme.id) text")
-                let muted = Theme.blend(text, over: surface, opacity: Theme.mutedOpacity)
-                XCTAssertGreaterThanOrEqual(Theme.contrast(surface, muted), 4.5, "\(theme.id) muted text")
-            }
-            for accent in [theme.accent, theme.accent2] {
-                XCTAssertGreaterThanOrEqual(Theme.contrast(accent, theme.textHex(on: accent)), 4.5, "\(theme.id) text on accent")
-            }
+        let theme = Theme.default
+        for surface in [theme.background, theme.card] {
+            let text = theme.textHex(on: surface)
+            XCTAssertGreaterThanOrEqual(Theme.contrast(surface, text), 4.5, "text")
+            let muted = Theme.blend(text, over: surface, opacity: Theme.mutedOpacity)
+            XCTAssertGreaterThanOrEqual(Theme.contrast(surface, muted), 4.5, "muted text")
+        }
+        for accent in [theme.accent, theme.accent2] {
+            XCTAssertGreaterThanOrEqual(Theme.contrast(accent, theme.textHex(on: accent)), 4.5, "text on accent")
         }
     }
 
     /// Accents sit on cards, so they must stand out from the card.
     func testAccentsStandOutFromTheCard() {
-        for theme in Theme.all {
-            XCTAssertGreaterThanOrEqual(Theme.contrast(theme.accent, theme.card), 2.9, "\(theme.id) accent 1")
-            XCTAssertGreaterThanOrEqual(Theme.contrast(theme.accent2, theme.card), 2.2, "\(theme.id) accent 2")
-        }
+        let theme = Theme.default
+        XCTAssertGreaterThanOrEqual(Theme.contrast(theme.accent, theme.card), 2.9, "accent 1")
+        XCTAssertGreaterThanOrEqual(Theme.contrast(theme.accent2, theme.card), 2.2, "accent 2")
     }
 
-    func testLightAndDarkBackgroundsAreDetected() {
-        XCTAssertFalse(Theme.named("MONO").isLight)
-        XCTAssertTrue(Theme.named("KRAFT").isLight)
-        XCTAssertTrue(Theme.named("SAND").isLight)
-        XCTAssertFalse(Theme.named("LIME").isLight)
-    }
-
-    func testActionButtonFallsBackToCardWhenAccentBlendsIntoBackground() {
-        let lemon = Theme.named("LEMON")   // black accent on a black background
-        XCTAssertLessThan(Theme.contrast(lemon.accent, lemon.background), 3)
-        XCTAssertEqual(lemon.actionFill, Color(hex: lemon.card))
-        let mono = Theme.named("MONO")
+    func testActionButtonUsesTheAccent() {
+        let mono = Theme.default
         XCTAssertEqual(mono.actionFill, Color(hex: mono.accent))
     }
 

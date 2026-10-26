@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.theme) private var theme
-    @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
     @Environment(ProfileStore.self) private var profile
     let store: WorkoutStore
     @State private var editingProfile = false
@@ -91,18 +90,6 @@ struct SettingsView: View {
                     PGRow("알림") { PGChevron() }
                 }
             }
-            group("화면") {
-                NavigationLink { ThemePickerView() } label: {
-                    PGRow("테마") {
-                        HStack(spacing: 8) {
-                            ThemeSwatch(option: theme)
-                            Text(theme.name).font(.pg(size: 13, weight: .bold)).muted()
-                            PGChevron()
-                        }
-                    }
-                }
-                .accessibilityIdentifier("settings.theme")
-            }
             group("데이터") {
                 ShareLink(item: BackupFile(store: store), preview: SharePreview("PokétGym 백업")) {
                     PGRow("백업 파일 만들기") { Image(systemName: "square.and.arrow.up").font(.pg(size: 13, weight: .bold)).opacity(0.5) }
@@ -164,103 +151,6 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
                 .pgCard(padding: 12)
         }
-    }
-}
-
-struct ThemeSwatch: View {
-    let option: Theme
-    var body: some View {
-        HStack(spacing: 0) {
-            Color(hex: option.background); Color(hex: option.card); Color(hex: option.accent); Color(hex: option.accent2)
-        }
-        .frame(width: 36, height: 18).clipShape(RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(.primary.opacity(0.25), lineWidth: 1))
-    }
-}
-
-/// All themes on their own page so the settings list stays short.
-struct ThemePickerView: View {
-    @Environment(\.theme) private var theme
-    @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
-    @State private var showingAll = false
-
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-
-    var body: some View {
-        let others = Theme.all.filter { !Theme.recommendedIDs.contains($0.id) }
-        PGScreen {
-            Text("테마").font(PGFont.question).padding(.top, 4)
-            // What the choice looks like, before leaving this page.
-            ThemePreview(option: theme)
-            // Six distinct looks first; the rest, many of them close variations, behind one button.
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(Theme.recommended) { option in themeChip(option) }
-            }
-            if showingAll || others.contains(where: { $0.id == themeID }) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("다른 테마").font(.pg(size: 12, weight: .bold)).muted()
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(others) { option in themeChip(option) }
-                    }
-                }
-            } else {
-                Button { withAnimation(.snappy) { showingAll = true } } label: {
-                    Text("테마 \(others.count)개 더 보기").font(.pg(size: 13, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("theme.more")
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(theme.bg, for: .navigationBar)
-        .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
-    }
-
-    private func themeChip(_ option: Theme) -> some View {
-        let selected = themeID == option.id
-        return Button { themeID = option.id } label: {
-            HStack(spacing: 8) {
-                ThemeSwatch(option: option)
-                Text(option.name).font(.pg(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10).frame(height: 38)
-            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay { if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(theme.cardBar, lineWidth: 2) } }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(option.name) 테마")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("theme.\(option.id)")
-    }
-}
-
-/// A small home card drawn in the given theme: background, card, a number and the start button.
-struct ThemePreview: View {
-    let option: Theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("오늘").font(.pg(size: 11, weight: .bold)).opacity(0.6)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(18_764.0.weightNumber).font(PGFont.display(26)).monospacedDigit()
-                Text(WeightUnit.current.symbol).font(.pg(size: 11, weight: .bold)).opacity(0.6)
-            }
-            Text("가슴과 삼두 시작").font(.pg(size: 13, weight: .bold))
-                .frame(maxWidth: .infinity).frame(height: 36)
-                .foregroundStyle(option.onAccent)
-                .background(option.accentColor, in: Capsule())
-        }
-        .foregroundStyle(option.cardText)
-        .padding(14)
-        .background(option.cardColor, in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
-        .padding(14)
-        .background(option.bg, in: RoundedRectangle(cornerRadius: PGMetric.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: PGMetric.cardRadius, style: .continuous).stroke(.primary.opacity(0.15), lineWidth: 1))
-        .animation(.snappy, value: option.id)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(option.name) 테마 미리보기")
     }
 }
 

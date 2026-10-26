@@ -43,6 +43,30 @@ final class PoketGymUITests: XCTestCase {
         XCTAssertEqual(trash.element(boundBy: 1).identifier, firstID, "the dragged exercise moved down")
     }
 
+    /// Swiping an exercise card to the left shows a trash button; tapping it takes the exercise out.
+    func testRoutineExerciseSwipeToDelete() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PG_DEMO"] = "1"
+        app.launch()
+        tab(app, "routine")
+        let routine = app.buttons["routine.가슴과 삼두"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 5))
+        routine.tap()
+        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'routine.reorder.'"))
+        XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 5))
+        let before = handles.count
+        let firstID = handles.element(boundBy: 0).identifier
+        let window = app.windows.firstMatch.frame
+        let row = handles.element(boundBy: 0).frame
+        let y = row.midY / window.height
+        // Swipe from the right part of the card toward the left, then tap the trash that appears.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: y)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)))
+        screenshot(app, "routine-swipe")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: y)).tap()
+        XCTAssertEqual(handles.count, before - 1, "the exercise was deleted")
+        XCTAssertNotEqual(handles.element(boundBy: 0).identifier, firstID)
+    }
+
     func testWorkoutFlowFromStartToResult() {
         let app = XCUIApplication()
         app.launch()
@@ -192,18 +216,6 @@ final class PoketGymUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["도감 전체 보기"].waitForExistence(timeout: 5))
     }
 
-    func testThemeCanBeChanged() {
-        let app = XCUIApplication()
-        app.launch()
-        tab(app, "mypage")
-        app.buttons["mypage.settings"].tap()
-        app.staticTexts["테마"].firstMatch.tap()
-        let chip = app.buttons["theme.COBALT"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 5))
-        chip.tap()
-        XCTAssertTrue(chip.isSelected)
-        app.buttons["theme.MONO"].tap()
-    }
 }
 
 private extension XCUIElement {
