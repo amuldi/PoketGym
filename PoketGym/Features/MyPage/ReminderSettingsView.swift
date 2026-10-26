@@ -9,6 +9,12 @@ struct ReminderSettingsView: View {
     @AppStorage("reminderMinutes") private var minutes = 19 * 60
     @AppStorage(RestAlerts.enabledKey) private var restAlert = true
     let store: WorkoutStore
+    @Environment(NutritionStore.self) private var nutrition
+    @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
+    @AppStorage(NutritionSettings.proteinAlertKey) private var proteinAlert = false
+    @AppStorage(NutritionSettings.proteinMinutesKey) private var proteinMinutes = 20 * 60
+    @AppStorage(NutritionSettings.creatineAlertKey) private var creatineAlert = false
+    @AppStorage(NutritionSettings.creatineMinutesKey) private var creatineMinutes = 9 * 60
     @State private var denied = false
 
     private var time: Binding<Date> {
@@ -52,6 +58,7 @@ struct ReminderSettingsView: View {
                     .padding(.bottom, 4)
             }
             .pgCard(padding: 12)
+            if nutritionEnabled { nutritionAlerts }
             if enabled {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("알림을 받는 요일").font(PGFont.section)
@@ -70,6 +77,42 @@ struct ReminderSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
+    }
+
+    /// Protein (what is left, at the chosen time) and creatine (once a day, skipped once taken).
+    private var nutritionAlerts: some View {
+        VStack(spacing: 0) {
+            nutritionToggle("단백질 알림", "남은 단백질을 알려줘요", $proteinAlert, $proteinMinutes, id: "reminder.protein")
+            Divider().overlay(.primary.opacity(0.12))
+            nutritionToggle("크레아틴 알림", "먹었다고 체크하면 그날은 쉬어요", $creatineAlert, $creatineMinutes, id: "reminder.creatine")
+        }
+        .pgCard(padding: 12)
+    }
+
+    private func nutritionToggle(_ title: String, _ note: String, _ on: Binding<Bool>, _ minutes: Binding<Int>, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle(isOn: Binding(get: { on.wrappedValue }, set: { value in
+                on.wrappedValue = value
+                if value { Task { denied = !((try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false); NutritionReminder.reschedule(nutrition: nutrition, store: store) } }
+                else { NutritionReminder.reschedule(nutrition: nutrition, store: store) }
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.pg(size: 14))
+                    Text(note).font(.pg(size: 11)).muted()
+                }
+            }
+            .frame(minHeight: 44).accessibilityIdentifier(id)
+            if on.wrappedValue {
+                DatePicker("시간", selection: Binding(
+                    get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now },
+                    set: { date in
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                        minutes.wrappedValue = (parts.hour ?? 20) * 60 + (parts.minute ?? 0)
+                        NutritionReminder.reschedule(nutrition: nutrition, store: store)
+                    }), displayedComponents: .hourAndMinute)
+                    .font(.pg(size: 14)).frame(minHeight: 44)
+            }
+        }
     }
 
     private var summary: String {

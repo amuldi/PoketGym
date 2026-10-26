@@ -25,7 +25,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.poketgym.app
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: PokétGym
-        INFOPLIST_KEY_NSCameraUsageDescription: 체성분 결과지 스캔과 운동 공유 카드용 사진 촬영에 카메라를 사용합니다.
+        INFOPLIST_KEY_NSCameraUsageDescription: 체성분 결과지 스캔, 운동 공유 카드, 식사 사진 촬영에 카메라를 사용합니다.
         INFOPLIST_KEY_NSHealthShareUsageDescription: 건강 앱의 체중, 체지방률, 키와 수면, 심박, 걸음 수를 읽어 피지컬 레벨과 오늘의 준비도를 계산합니다.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         TARGETED_DEVICE_FAMILY: "1"

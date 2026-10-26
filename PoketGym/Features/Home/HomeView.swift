@@ -10,6 +10,7 @@ struct HomeView: View {
         NavigationStack {
             PGScreen(title: "HOME") {
                 todayCard
+                NutritionHomeRow(store: store)
                 StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -107,8 +108,17 @@ struct DayDetailSheet: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     let day: Date
+    @Environment(NutritionStore.self) private var nutrition
+    @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
     @State private var sharing: WorkoutSession?
     @State private var deleting: WorkoutSession?
+    @State private var mealEditor: MealEditor?
+
+    /// Which meal the sheet edits; nil is a new one.
+    private struct MealEditor: Identifiable {
+        let id = UUID()
+        let meal: Meal?
+    }
 
     var body: some View {
         let sessions = store.sessions(on: day)
@@ -119,6 +129,7 @@ struct DayDetailSheet: View {
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
                     Text(day.formatted(.ko.month().day().weekday(.wide))).font(PGFont.question)
                     if !stickers.isEmpty { stickerStrip(stickers) }
+                    if nutritionEnabled { nutritionSection }
                     if sessions.isEmpty {
                         Text("기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 24)
                     }
@@ -135,6 +146,9 @@ struct DayDetailSheet: View {
             ShareStudioView(content: ShareContent(session: session, store: store), store: store)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .sheet(item: $mealEditor) { editor in
+            MealSheet(day: day, editing: editor.meal).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
         .confirmationDialog("이 기록을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { session in
             Button("기록 삭제", role: .destructive) { store.deleteSession(id: session.id) }
@@ -145,6 +159,69 @@ struct DayDetailSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    /// The day's meals with their photos, the totals and the creatine check; the dashed card adds one.
+    private var nutritionSection: some View {
+        let meals = nutrition.meals(on: day)
+        let total = nutrition.totals(on: day)
+        let goal = nutrition.targets(trained: !store.sessions(on: day).isEmpty)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("식단").font(PGFont.section).muted()
+                Spacer()
+                if let goal { Text("목표 \(goal.kcal.kcalText)kcal").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted() }
+            }
+            if !meals.isEmpty { MacroSummary(macros: total) }
+            ForEach(meals) { meal in
+                Button { mealEditor = MealEditor(meal: meal) } label: {
+                    HStack(spacing: 12) {
+                        MealThumb(meal: meal)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(meal.slot.displayName) \(meal.date.formatted(.dateTime.hour().minute()))").font(.pg(size: 11)).muted()
+                            Text(meal.name).font(.pg(size: 14, weight: .bold)).lineLimit(1)
+                            if !meal.macros.isEmpty { Text("단백질 \(meal.macros.protein)g").font(.pg(size: 12)).muted() }
+                        }
+                        Spacer(minLength: 6)
+                        if meal.macros.kcal > 0 {
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("\(meal.macros.kcal)").font(PGFont.display(16)).monospacedDigit()
+                                Text("kcal").font(.pg(size: 11)).muted()
+                            }
+                        }
+                    }
+                    .padding(8).background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            Button { mealEditor = MealEditor(meal: nil) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "camera").font(.pg(size: 18)).frame(width: 58, height: 58).muted()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("사진 · 식사 추가").font(.pg(size: 14, weight: .bold))
+                        Text("끼니를 기록하고 사진을 남겨요").font(.pg(size: 12)).muted()
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(8)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("day.addMeal")
+            let taken = nutrition.creatineTaken(on: day)
+            Button { nutrition.setCreatine(!taken, on: day) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: taken ? "checkmark.square.fill" : "square").font(.pg(size: 20))
+                        .foregroundStyle(taken ? MacroColor.creatine : theme.text.opacity(0.5))
+                    Text(taken ? "크레아틴 먹었어요" : "크레아틴 아직이에요").font(.pg(size: 14, weight: .bold))
+                    Spacer()
+                    if taken, nutrition.creatineStreak() > 1, Calendar.current.isDateInToday(day) {
+                        Text("\(nutrition.creatineStreak())일 연속").font(.pg(size: 12)).muted()
+                    }
+                }
+                .padding(12).background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     /// The day's stickers, big and slightly tilted like they were stuck on a diary page.
