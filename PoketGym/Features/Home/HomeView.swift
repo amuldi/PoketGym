@@ -11,9 +11,9 @@ struct HomeView: View {
         NavigationStack {
             PGScreen(title: "HOME") {
                 todayCard
+                StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
                 Button { navigator.showInsight(.training) } label: { weekCard }
                     .buttonStyle(.plain).accessibilityIdentifier("home.week")
-                StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -22,59 +22,59 @@ struct HomeView: View {
 
     // MARK: Today
 
-    /// What today is about in one card: the routine, its size and rough length, its muscles, and the start button.
+    /// What today is about in one slim row: its muscles, the routine (or that it is done or a rest day), and the way on.
     @ViewBuilder
     private var todayCard: some View {
         let doneToday = store.sessions(on: .now)
         if let session = doneToday.first {
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("오늘").font(PGFont.section).muted()
-                    Text("운동 완료").font(.pg(size: 22, weight: .bold))
-                    PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.weightNumber, unit: WeightUnit.current.symbol, size: 26)
+            HStack(spacing: 12) {
+                MuscleFigure(levels: store.todayMuscleLevels(), height: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("오늘").font(.pg(size: 12, weight: .bold)).muted()
+                    Text("운동 완료").font(.pg(size: 17, weight: .bold))
                     MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
                 }
-                Spacer()
-                MuscleFigure(levels: store.todayMuscleLevels(), height: 84)
+                Spacer(minLength: 4)
+                PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.weightNumber, unit: WeightUnit.current.symbol, size: 24)
             }
-            .pgCard()
+            .pgCard(padding: 12)
         } else if let routine = store.todayRoutine {
             let sets = routine.items.reduce(0) { $0 + $1.sets }
-            VStack(spacing: PGMetric.gap) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("오늘").font(PGFont.section).muted()
-                        Text(routine.name).font(.pg(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
-                    }
-                    Spacer()
-                    let levels = store.muscleLevels(for: routine)
-                    MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 76)
+            let levels = store.muscleLevels(for: routine)
+            HStack(spacing: 12) {
+                MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("오늘").font(.pg(size: 12, weight: .bold)).muted()
+                    Text(routine.name).font(.pg(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
                 }
-                // Named after the routine, so it reads differently from the tab bar's 시작 (which
-                // opens the sheet to pick another routine or an empty workout).
-                Button(action: startToday) { Label("\(routine.name) 시작", systemImage: "play.fill") }
-                    .buttonStyle(PGButtonStyle(height: 50))
+                Spacer(minLength: 4)
+                // Named after the routine in its label, so it reads differently from the tab bar's 시작.
+                Button(action: startToday) { Label("시작", systemImage: "play.fill").font(.pg(size: 14, weight: .bold)) }
+                    .padding(.horizontal, 16).frame(height: 40)
+                    .foregroundStyle(theme.onActionFill).background(theme.actionFill, in: Capsule())
+                    .accessibilityLabel("\(routine.name) 시작")
                     .accessibilityIdentifier("home.start")
             }
-            .pgCard()
+            .pgCard(padding: 12)
         } else if store.isRestDay {
-            HStack(spacing: 14) {
-                Image("Brand/mm_apose").resizable().scaledToFit().frame(height: 96)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("오늘").font(PGFont.section).muted()
-                    Text("쉬는 날").font(.pg(size: 22, weight: .bold))
-                    Button("빈 운동 시작", action: onStart).font(.pg(size: 13, weight: .bold)).underline()
+            HStack(spacing: 12) {
+                Image("Brand/mm_apose").resizable().scaledToFit().frame(height: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("오늘").font(.pg(size: 12, weight: .bold)).muted()
+                    Text("쉬는 날").font(.pg(size: 17, weight: .bold))
                 }
-                Spacer()
+                Spacer(minLength: 4)
+                Button("빈 운동 시작", action: onStart).font(.pg(size: 13, weight: .bold)).underline()
             }
-            .pgCard()
+            .pgCard(padding: 12)
         } else {
-            VStack(spacing: PGMetric.gap) {
-                Text("루틴이 없어요").font(PGFont.title)
-                Button("빈 운동 시작", action: onStart).buttonStyle(PGButtonStyle(height: 50))
+            HStack(spacing: 12) {
+                Text("루틴이 없어요").font(.pg(size: 17, weight: .bold))
+                Spacer(minLength: 4)
+                Button("빈 운동 시작", action: onStart).font(.pg(size: 13, weight: .bold)).underline()
             }
-            .pgCard()
+            .pgCard(padding: 12)
         }
     }
 
@@ -85,23 +85,25 @@ struct HomeView: View {
 
     // MARK: Week
 
-    /// This week's total, with the wave filling toward the next weekly sticker.
+    /// This week's total as one thin bar toward the next weekly sticker.
     private var weekCard: some View {
         let week = store.weekTotalKg(containing: .now)
         let next = store.stickerBook.nextTier(.weekly, after: week)
-        return VStack(alignment: .leading, spacing: PGMetric.gap) {
-            PGSectionHeader(title: "이번 주", more: true)
-            VStack(alignment: .leading, spacing: 8) {
-                PGNumber(value: week.weightNumber, unit: WeightUnit.current.symbol, size: 30)
+        return VStack(alignment: .leading, spacing: 8) {
+            if let next { PGBar(fraction: week / next) }
+            HStack(spacing: 6) {
+                Text("이번 주 \(week.kgText)").font(.pg(size: 12, weight: .bold)).monospacedDigit()
                 if let next {
-                    WaveTube(fraction: week / next, onCard: true)
-                    Text("새 스티커까지 \((next - week).kgText)").font(.pg(size: 12, weight: .bold)).muted()
+                    Text("· 새 스티커까지 \((next - week).kgText)").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
                 } else {
-                    Text("이번 주 스티커를 모두 받았어요").font(.pg(size: 12, weight: .bold)).muted()
+                    Text("· 이번 주 스티커를 모두 받았어요").font(.pg(size: 12, weight: .bold)).muted()
                 }
+                Spacer(minLength: 0)
+                PGChevron()
             }
         }
-        .pgCard()
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
