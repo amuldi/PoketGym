@@ -87,32 +87,36 @@ struct MyPageView: View {
 
     // MARK: Profile
 
-    /// Photo, then the three totals beside it; name and featured title under them. Tapping the photo
+    /// The muscleman on the left, the avatar, name and three totals on the right. Tapping the avatar
     /// edits the profile, the same screen as in Settings.
     private var profileHeader: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
         let lifetime = WeightUnit.current.big(store.lifetimeTotalKg)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Button { editingProfile = true } label: { avatar }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("프로필 편집")
-                    .accessibilityIdentifier("mypage.profile")
-                HStack(spacing: 0) {
+        return HStack(alignment: .bottom, spacing: 8) {
+            Image("Brand/mm_apose").resizable().scaledToFit().frame(width: 150)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Button { editingProfile = true } label: { avatar(48) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("프로필 편집")
+                        .accessibilityIdentifier("mypage.profile")
+                    Text(profile.displayName).font(PGFont.title).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 10) {
                     stat("이번 달", "\(thisMonth.count)", "회")
                     stat("총 운동", "\(store.sessions.count)", "회")
                     stat("누적 무게", lifetime.value, lifetime.unit)
                 }
                 .accessibilityElement(children: .combine)
             }
-            HStack(spacing: 8) {
-                Text(profile.displayName).font(PGFont.title).lineLimit(1)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 12)
         }
     }
 
-    private var avatar: some View {
+    private func avatar(_ size: CGFloat) -> some View {
         Group {
             if let photo = profile.photo {
                 Image(uiImage: photo).resizable().scaledToFill()
@@ -122,86 +126,56 @@ struct MyPageView: View {
                     if let first = profile.name.trimmingCharacters(in: .whitespaces).first { Text(String(first)) }
                     else { Image(systemName: "person.fill") }
                 }
-                .font(.pg(size: 24, weight: .black))
+                .font(.pg(size: size * 0.38, weight: .black))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.primary.opacity(0.12))
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .padding(3)
         .overlay(Circle().stroke(theme.text, lineWidth: 2))
     }
 
     private func stat(_ title: String, _ value: String, _ unit: String) -> some View {
-        VStack(spacing: 3) {
-            PGNumber(value: value, unit: unit, size: 22)
+        VStack(alignment: .leading, spacing: 2) {
+            PGNumber(value: value, unit: unit, size: 28)
             Text(title).font(.pg(size: 11, weight: .bold)).muted()
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Highlights
 
-    /// One circle per place to go, each with the one value that matters there. A circle with a dashed
-    /// ring has nothing yet and says what to do.
+    /// One chip per place to go, each with the one value that matters there.
     private var highlights: some View {
         let physical = store.physicalAssessment
         let strength = store.overallStrengthLevel
         let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
-        let latest = store.recentStickers(limit: 1).first
-        // Four fit across a phone, so they spread over the width instead of scrolling.
-        return HStack(alignment: .top, spacing: 0) {
+        return FlowLayout(spacing: 8) {
             NavigationLink(value: MyRoute.physical) {
-                highlight(physical.map { "피지컬 \($0.score)" } ?? "피지컬 측정", empty: physical == nil) {
-                    if let physical { Image(physical.grade.imageName).resizable().scaledToFit().padding(4) }
-                    else { Image(systemName: "plus").font(.pg(size: 18, weight: .bold)).muted() }
-                }
+                chip(physical.map { "피지컬 \($0.grade.displayName) \($0.score)" } ?? "피지컬 측정")
             }
             .accessibilityIdentifier("mypage.physical")
             NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
-                highlight(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스", empty: strength == nil) {
-                    if let strength { Image(strength.plateImageName).resizable().scaledToFit().padding(9) }
-                    else { Image(systemName: "plus").font(.pg(size: 18, weight: .bold)).muted() }
-                }
+                chip(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스")
             }
             .accessibilityIdentifier("mypage.strength")
-            NavigationLink(value: MyRoute.stickers) {
-                highlight("도감 \(progress.owned)", empty: latest == nil) {
-                    if let latest { StickerImage(sticker: latest).padding(10) }
-                    else { Image("Brand/silhouette").resizable().scaledToFit().padding(12).opacity(0.25) }
-                }
-            }
-            .accessibilityIdentifier("mypage.stickers")
+            NavigationLink(value: MyRoute.stickers) { chip("도감 \(progress.owned)") }
+                .accessibilityIdentifier("mypage.stickers")
             // Sharing the totals is a place too, not a second icon next to settings.
             if !store.sessions.isEmpty {
-                Button { sharing = true } label: {
-                    highlight("기록 카드", empty: false) {
-                        Image(systemName: "square.and.arrow.up").font(.pg(size: 19, weight: .bold))
-                    }
-                }
-                .accessibilityIdentifier("mypage.share")
+                Button { sharing = true } label: { chip("기록 카드") }
+                    .accessibilityIdentifier("mypage.share")
             }
         }
         .buttonStyle(.plain)
     }
 
-    private func highlight<Inside: View>(_ label: String, empty: Bool, @ViewBuilder inside: () -> Inside) -> some View {
-        VStack(spacing: 6) {
-            inside()
-                .frame(width: 72, height: 72)
-                .background(.primary.opacity(0.07), in: Circle())
-                .clipShape(Circle())
-                .padding(3)
-                .overlay(
-                    Circle().strokeBorder(.primary.opacity(empty ? 0.3 : 0.55),
-                                          style: StrokeStyle(lineWidth: 1.5, dash: empty ? [4, 3] : []))
-                )
-            Text(label).font(.pg(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+    private func chip(_ title: String) -> some View {
+        Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1)
+            .padding(.horizontal, 14).frame(height: 34)
+            .background(.primary.opacity(0.1), in: Capsule())
     }
 
     // MARK: Shelf
