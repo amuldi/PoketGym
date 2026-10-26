@@ -302,10 +302,8 @@ private struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-struct CameraPicker: UIViewControllerRepresentable {
+private struct CameraPicker: UIViewControllerRepresentable {
     let onPick: (UIImage) -> Void
-
-    static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
 

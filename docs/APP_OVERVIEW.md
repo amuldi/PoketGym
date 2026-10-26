@@ -8,7 +8,7 @@ iPhone(iOS 17 이상) 웨이트 트레이닝 기록 앱입니다. SwiftUI, 세�
 
 | 탭 | 화면 | 내용 |
 |---|---|---|
-| 홈 | `HomeView` | 오늘 한 줄(운동 완료, 오늘 루틴과 시작 버튼, 쉬는 날), 식단 한 줄(`NutritionHomeRow`), 스티커/식단 사진 달력, 이번 주 볼륨과 다음 스티커까지 |
+| 홈 | `HomeView` | 오늘 한 줄(운동 완료, 오늘 루틴과 시작 버튼, 쉬는 날), 스티커 달력, 이번 주 볼륨과 다음 스티커까지 |
 | 루틴 | `RoutineListView` | 주간 플랜(요일별 루틴), 내 루틴 카드(근육맨으로 쓰는 부위 표시), 프로그램 불러오기, 운동 라이브러리 |
 | 분석 | `InsightsView` | Today(준비도, 오늘 추천, 건강 데이터) · Training(7일/8주 볼륨, 바벨 1RM, 밸런스) · Body(회복 지도, 사용한 근육, 체성분 추이, 컨디션) |
 | 마이 | `MyPageView` | 근육맨 프로필과 숫자, 피지컬·스트렝스·도감·기록 카드 칩, 스티커/기록 그리드, 설정 |
@@ -69,9 +69,3 @@ iPhone(iOS 17 이상) 웨이트 트레이닝 기록 앱입니다. SwiftUI, 세�
 - 건강 앱·결과지 인식: `PoketGym/Health/`
 - 이미지: `PoketGym/Resources/Assets.xcassets` (Stickers, Body, Brand, PhysicalGrades, Plates)
 - 이미지 원본과 생성물: `PoketGym_Asset/` (앱에 들어가지 않는 작업용 파일)
-
-## 식단 (Core/Nutrition, Features/Nutrition)
-- `NutritionStore`: 식사·프로필을 `Application Support/Nutrition/nutrition.json`에, 식사 사진을 `MealPhotos/*.jpg`에 저장 (SwiftData 미사용).
-- `NutritionCalculator`: Mifflin-St Jeor + 활동계수 + 목표(감량/유지/벌크). 단백질 kg당 1.8~2.2g, 지방 0.9g, 나머지 탄수. 쉬는 날은 200kcal 낮춤.
-- 화면: 홈 한 줄, `MealSheet`(칩 + 직접 입력 + 사진), 분석 탭 `Meal` 페이지(`NutritionPage`), 달력 스티커/식단 모드, 날짜 시트 식단 섹션, 마이 탭 목표 칩과 `NutritionSetupView`, 알림 설정의 단백질 알림(`NutritionReminder`, 로컬 알림).
-- 설정에서 "식단 기능 사용"을 끄면 모든 식단 UI가 사라진다. 백업 파일에는 아직 식단이 포함되지 않는다.

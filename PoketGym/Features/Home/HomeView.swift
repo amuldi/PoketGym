@@ -10,8 +10,7 @@ struct HomeView: View {
         NavigationStack {
             PGScreen(title: "HOME") {
                 todayCard
-                NutritionHomeRow(store: store)
-                StickerCalendar(store: store) { selectedDay = DaySelection(date: $0) }
+                StickerCalendar(store: store) { day in if day <= .now { selectedDay = DaySelection(date: day) } }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -20,34 +19,26 @@ struct HomeView: View {
 
     // MARK: Today
 
-    /// What today is about in one slim row: its muscles, the routine (or that it is done or a rest day), and the way on.
+    /// What today is about in one row that keeps the same figure, title block and action slot in every state,
+    /// so the card is the same height and the way on is always on the right.
     @ViewBuilder
     private var todayCard: some View {
         let doneToday = store.sessions(on: .now)
         if let session = doneToday.first {
-            HStack(spacing: 12) {
-                MuscleFigure(levels: store.todayMuscleLevels(), height: 96)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
-                    Text("운동 완료").font(.pg(size: 24, weight: .bold))
-                    Text(routineTitle(for: session)).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
+            Button { selectedDay = DaySelection(date: .now) } label: {
+                todayRow(figure: MuscleFigure(levels: store.todayMuscleLevels(), height: 96), title: "운동 완료", extra: routineTitle(for: session),
+                         meta: ["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"]) {
+                    PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.weightNumber, unit: WeightUnit.current.symbol, size: 32)
                 }
-                Spacer(minLength: 4)
-                PGNumber(value: doneToday.reduce(0) { $0 + $1.volume }.weightNumber, unit: WeightUnit.current.symbol, size: 32)
             }
-            .pgCard(padding: 18)
+            .buttonStyle(.plain)
+            .accessibilityLabel("오늘 운동 기록 보기")
+            .accessibilityIdentifier("home.today")
         } else if let routine = store.todayRoutine {
             let sets = routine.items.reduce(0) { $0 + $1.sets }
             let levels = store.muscleLevels(for: routine)
-            HStack(spacing: 12) {
-                MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 96)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
-                    Text(routine.name).font(.pg(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                    MetaLine(["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"])
-                }
-                Spacer(minLength: 4)
+            todayRow(figure: MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 96), title: routine.name, extra: nil,
+                     meta: ["\(routine.items.count)종목", "\(sets)세트", "약 \(store.estimatedMinutes(sets: sets))분"]) {
                 // Named after the routine in its label, so it reads differently from the tab bar's 시작.
                 Button(action: startToday) { Label("시작", systemImage: "play.fill").font(.pg(size: 16, weight: .bold)) }
                     .padding(.horizontal, 20).frame(height: 48)
@@ -55,26 +46,33 @@ struct HomeView: View {
                     .accessibilityLabel("\(routine.name) 시작")
                     .accessibilityIdentifier("home.start")
             }
-            .pgCard(padding: 18)
-        } else if store.isRestDay {
-            HStack(spacing: 12) {
-                Image("Brand/mm_apose").resizable().scaledToFit().frame(height: 96)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
-                    Text("쉬는 날").font(.pg(size: 24, weight: .bold))
-                }
-                Spacer(minLength: 4)
-                Button("빈 운동 시작", action: onStart).font(.pg(size: 15, weight: .bold)).underline()
-            }
-            .pgCard(padding: 18)
         } else {
-            HStack(spacing: 12) {
-                Text("루틴이 없어요").font(.pg(size: 24, weight: .bold))
-                Spacer(minLength: 4)
-                Button("빈 운동 시작", action: onStart).font(.pg(size: 15, weight: .bold)).underline()
+            todayRow(figure: Image("Brand/mm_apose").resizable().scaledToFit().frame(height: 96), title: store.isRestDay ? "쉬는 날" : "루틴이 없어요",
+                     extra: nil, meta: []) {
+                Button(action: onStart) { Text("빈 운동 시작").font(.pg(size: 15, weight: .bold)) }
+                    .padding(.horizontal, 18).frame(height: 48)
+                    .foregroundStyle(theme.cardText).background(.primary.opacity(0.12), in: Capsule())
+                    .accessibilityIdentifier("home.startEmpty")
             }
-            .pgCard(padding: 18)
         }
+    }
+
+    private func todayRow<Figure: View, Action: View>(figure: Figure, title: String, extra: String?, meta: [String],
+                                                      @ViewBuilder action: () -> Action) -> some View {
+        HStack(spacing: 12) {
+            figure
+            VStack(alignment: .leading, spacing: 3) {
+                Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
+                Text(title).font(.pg(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                if let extra { Text(extra).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8) }
+                if !meta.isEmpty { MetaLine(meta) }
+            }
+            Spacer(minLength: 4)
+            action()
+        }
+        .frame(minHeight: 96)
+        .contentShape(Rectangle())
+        .pgCard(padding: 18)
     }
 
     /// The routine a finished session came from. Sessions do not keep their routine, so this is the routine
@@ -108,17 +106,8 @@ struct DayDetailSheet: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     let day: Date
-    @Environment(NutritionStore.self) private var nutrition
-    @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
     @State private var sharing: WorkoutSession?
     @State private var deleting: WorkoutSession?
-    @State private var mealEditor: MealEditor?
-
-    /// Which meal the sheet edits; nil is a new one.
-    private struct MealEditor: Identifiable {
-        let id = UUID()
-        let meal: Meal?
-    }
 
     var body: some View {
         let sessions = store.sessions(on: day)
@@ -129,7 +118,6 @@ struct DayDetailSheet: View {
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
                     Text(day.formatted(.ko.month().day().weekday(.wide))).font(PGFont.question)
                     if !stickers.isEmpty { stickerStrip(stickers) }
-                    if nutritionEnabled { nutritionSection }
                     if sessions.isEmpty {
                         Text("기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 24)
                     }
@@ -146,9 +134,6 @@ struct DayDetailSheet: View {
             ShareStudioView(content: ShareContent(session: session, store: store), store: store)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
-        .sheet(item: $mealEditor) { editor in
-            MealSheet(day: day, editing: editor.meal).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
-        }
         .confirmationDialog("이 기록을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { session in
             Button("기록 삭제", role: .destructive) { store.deleteSession(id: session.id) }
@@ -159,55 +144,6 @@ struct DayDetailSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-
-    /// The day's meals with their photos, and the totals; the dashed card adds one.
-    private var nutritionSection: some View {
-        let meals = nutrition.meals(on: day)
-        let total = nutrition.totals(on: day)
-        let goal = nutrition.targets(trained: !store.sessions(on: day).isEmpty)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("식단").font(PGFont.section).muted()
-                Spacer()
-                if let goal { Text("목표 \(goal.kcal.kcalText)kcal").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted() }
-            }
-            if !meals.isEmpty { MacroSummary(macros: total) }
-            ForEach(meals) { meal in
-                Button { mealEditor = MealEditor(meal: meal) } label: {
-                    HStack(spacing: 12) {
-                        MealThumb(meal: meal)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(meal.slot.displayName) \(meal.date.formatted(.dateTime.hour().minute()))").font(.pg(size: 11)).muted()
-                            Text(meal.name).font(.pg(size: 14, weight: .bold)).lineLimit(1)
-                            if !meal.macros.isEmpty { Text("단백질 \(meal.macros.protein)g").font(.pg(size: 12)).muted() }
-                        }
-                        Spacer(minLength: 6)
-                        if meal.macros.kcal > 0 {
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(meal.macros.kcal)").font(PGFont.display(16)).monospacedDigit()
-                                Text("kcal").font(.pg(size: 11)).muted()
-                            }
-                        }
-                    }
-                    .padding(8).background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            Button { mealEditor = MealEditor(meal: nil) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "camera").font(.pg(size: 18)).frame(width: 58, height: 58).muted()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("사진 · 식사 추가").font(.pg(size: 14, weight: .bold))
-                        Text("끼니를 기록하고 사진을 남겨요").font(.pg(size: 12)).muted()
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(8)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-            }
-            .buttonStyle(.plain).accessibilityIdentifier("day.addMeal")
-        }
     }
 
     /// The day's stickers, big and slightly tilted like they were stuck on a diary page.
