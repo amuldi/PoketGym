@@ -22,7 +22,7 @@ extension WorkoutStore {
     func rotationDays(count: Int = 7, now: Date = .now) -> [Routine?] {
         let calendar = Calendar.current
         let days = Set(sessions.filter { $0.date >= rotationStart }.map { calendar.startOfDay(for: $0.date) }).sorted()
-        return RotationPlan(routineCount: routines.count, restDays: rotationRestDays)
+        return RotationPlan(routineCount: routines.count, restAfter: routines.map(restAfter))
             .days(workoutDays: days, count: count, today: now, calendar: calendar)
             .map { day in if case .train(let i) = day { routines[i] } else { nil } }
     }

@@ -274,7 +274,7 @@ private struct BodyPage: View {
             // The period is a setting of this card, so it is a small switch beside its title, unlike
             // the page switcher at the top.
             HStack {
-                Text("쓴 근육").font(PGFont.section)
+                Text("사용한 근육").font(PGFont.section)
                 Spacer()
                 PGMiniSegment(options: MuscleWindow.allCases.map { ($0, $0 == .week ? "7일" : $0.displayName) }, selection: $window)
                     .accessibilityIdentifier("muscle.window")

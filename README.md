@@ -24,7 +24,7 @@ PoketGym/
   DesignSystem/   테마(Theme), 글꼴(Typography), 공통 컴포넌트, 근육 지도(MuscleFigure), 물결 막대(Wave)
   Core/
     Models/       운동, 세트, 세션, 루틴, 스티커, 컬렉션, 체성분 같은 값 타입
-    Data/         번들 데이터: 운동 라이브러리, 스티커 100종, 컬렉션 10개, 시작용 샘플
+    Data/         번들 데이터: 운동 라이브러리, 스티커 300종, 컬렉션 30개, 시작용 샘플
     Analytics/    계산만 하는 코드: 근육 부하, 회복, 밸런스, 기록, 스트렝스, 피지컬 점수, 스티커
     Store/        WorkoutStore: 화면이 쓰는 상태와 동작을 한곳에
     Persistence/  저장소 프로토콜과 SwiftData 구현

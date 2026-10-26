@@ -150,8 +150,8 @@ private struct DayCell: View {
             let w = proxy.size.width
             let h = proxy.size.height
             ZStack(alignment: .topLeading) {
-                // Stickers earned the same day overlap like a small pile; the day sheet shows them all.
-                let shown = Array(stickers.prefix(3))
+                // The heaviest sticker of the day; the realistic art is too detailed to pile, the day sheet shows them all.
+                let shown = Array(stickers.sorted { $0.kg > $1.kg }.prefix(1))
                 let step = shown.count > 1 ? (w - 6) * 0.2 : 0
                 ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
                     Image(sticker.imageName).resizable().scaledToFit()

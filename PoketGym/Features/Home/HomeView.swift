@@ -29,6 +29,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
                     Text("운동 완료").font(.pg(size: 24, weight: .bold))
+                    Text(routineTitle(for: session)).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     MetaLine(["\(Set(session.sets.map(\.exerciseID)).count)종목", "\(doneToday.flatMap(\.sets).count)세트"])
                 }
                 Spacer(minLength: 4)
@@ -73,6 +74,20 @@ struct HomeView: View {
             }
             .pgCard(padding: 18)
         }
+    }
+
+    /// The routine a finished session came from. Sessions do not keep their routine, so this is the routine
+    /// sharing the most exercises with it (today's on a tie); no match reads as a free workout.
+    private func routineTitle(for session: WorkoutSession) -> String {
+        let done = Set(session.sets.map(\.exerciseID))
+        var best: (name: String, score: Int)?
+        for routine in store.routines {
+            let overlap = done.intersection(routine.exerciseIDs).count
+            guard overlap > 0, overlap * 2 >= done.count else { continue }
+            let score = overlap * 2 + (routine.id == store.todayRoutine?.id ? 1 : 0)
+            if score > (best?.score ?? 0) { best = (routine.name, score) }
+        }
+        return best?.name ?? "자유 운동"
     }
 
     private func startToday() {
