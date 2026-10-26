@@ -71,11 +71,45 @@ struct BodyPartChips: View {
     }
 }
 
+/// Search field pinned above the list, always visible (not tucked behind a pull-down), with a clear button.
+struct ExerciseSearchField: View {
+    @Environment(\.theme) private var theme
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.pg(size: 15, weight: .bold)).opacity(0.5)
+            TextField("운동, 부위, 장비", text: $text)
+                .font(.pg(size: 16, weight: .semibold))
+                .focused(focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("exercise.search")
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").opacity(0.4).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("검색어 지우기")
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 46)
+        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, PGMetric.screenPadding).padding(.top, 8)
+        .background(theme.bg)
+    }
+}
+
 struct ExerciseLibraryView: View {
     @Environment(\.theme) private var theme
     let exercises: [Exercise]
+    /// Open with the keyboard up, for when the user came here to search.
+    var autofocus = false
     @State private var query = ""
     @State private var part: BodyPart = .all
+    @FocusState private var searching: Bool
 
     var body: some View {
         List(ExerciseSearch.filter(exercises.filter(part.contains), query: query)) { exercise in
@@ -88,8 +122,11 @@ struct ExerciseLibraryView: View {
             .listRowSeparatorTint(.primary.opacity(0.12))
         }
         .pgPlainList(theme)
-        .safeAreaInset(edge: .top, spacing: 0) { BodyPartChips(selection: $part) }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "운동, 부위, 장비")
+        .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) { ExerciseSearchField(text: $query, focused: $searching); BodyPartChips(selection: $part) }
+        }
+        .onAppear { if autofocus { searching = true } }
         .navigationTitle("운동 라이브러리")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
@@ -137,6 +174,7 @@ struct ExercisePickerView: View {
     let onPick: (Exercise) -> Void
     @State private var query = ""
     @State private var part: BodyPart = .all
+    @FocusState private var searching: Bool
 
     var body: some View {
         NavigationStack {
@@ -151,8 +189,10 @@ struct ExercisePickerView: View {
                 .listRowSeparatorTint(.primary.opacity(0.12))
             }
             .pgPlainList(theme)
-            .safeAreaInset(edge: .top, spacing: 0) { BodyPartChips(selection: $part) }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "운동, 부위, 장비")
+            .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) { ExerciseSearchField(text: $query, focused: $searching); BodyPartChips(selection: $part) }
+            }
             .navigationTitle("종목 선택")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(theme.bg, for: .navigationBar)

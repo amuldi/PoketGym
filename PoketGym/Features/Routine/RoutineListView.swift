@@ -5,43 +5,37 @@ struct RoutineListView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var showingNew = false
-    @State private var pendingSplit: SplitTemplate?
+    @State private var openedRow: UUID?
+    @State private var selected: Routine?
+    @State private var pendingDelete: Routine?
+    /// Pinned routines (UUIDs, comma separated). A display preference only: pinned ones list first.
+    @AppStorage("pinnedRoutines") private var pinnedRaw = ""
 
     var body: some View {
         NavigationStack {
             PGScreen(title: "ROUTINE") {
+                librarySearch
                 WeekPlanCard(store: store)
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
                     header
                     if store.routines.isEmpty {
-                        Text("프로그램에서 분할을 고르거나 새 루틴을 만들어요")
+                        Text("새 루틴을 만들어요")
                             .font(.pg(size: 13)).muted()
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                     }
-                    ForEach(store.routines) { routine in
-                        NavigationLink {
-                            RoutineDetailView(routine: routine, store: store)
-                        } label: {
+                    ForEach(sortedRoutines) { routine in
+                        RoutineSwipeRow(id: routine.id, pinned: isPinned(routine), openID: $openedRow,
+                                        onOpen: { selected = routine },
+                                        onPin: { togglePin(routine) },
+                                        onDelete: { pendingDelete = routine }) {
                             row(routine)
                         }
-                        .buttonStyle(.plain)
                         .accessibilityIdentifier("routine.\(routine.name)")
                     }
                 }
-                // The one place for the exercise library: it is where routines are built.
-                NavigationLink { ExerciseLibraryView(exercises: store.exercises) } label: {
-                    HStack {
-                        Text("운동 라이브러리").font(.pg(size: 14, weight: .semibold))
-                        Spacer()
-                        Text("\(store.exercises.count)종목").font(.pg(size: 12)).monospacedDigit().muted()
-                        PGChevron()
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("routine.library")
             }
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $selected) { RoutineDetailView(routine: $0, store: store) }
             #if DEBUG
             .navigationDestination(isPresented: .constant(ProcessInfo.processInfo.environment["PG_PUSH"] == "routine" && !store.routines.isEmpty)) {
                 if let first = store.routines.first { RoutineDetailView(routine: first, store: store) }
@@ -51,35 +45,53 @@ struct RoutineListView: View {
         .sheet(isPresented: $showingNew) {
             NewRoutineView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
-        .confirmationDialog(pendingSplit.map { "\($0.rawValue) 기본 루틴으로 바꿀까요?" } ?? "",
-                            isPresented: Binding(get: { pendingSplit != nil }, set: { if !$0 { pendingSplit = nil } }),
+        .confirmationDialog(pendingDelete.map { "\($0.name) 루틴을 삭제할까요?" } ?? "",
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible) {
-            Button("바꾸기", role: .destructive) { if let split = pendingSplit { store.applySplit(split) }; pendingSplit = nil }
-            Button("취소", role: .cancel) { pendingSplit = nil }
-        } message: {
-            Text("지금 루틴 \(store.routines.count)개가 \(pendingSplit?.routines.count ?? 0)개의 기본 루틴으로 바뀌어요. 운동 기록은 그대로예요.")
+            Button("삭제", role: .destructive) {
+                if let routine = pendingDelete { setPinned(routine, false); store.deleteRoutine(id: routine.id) }
+                pendingDelete = nil
+            }
         }
     }
 
-    /// "내 루틴 3" with the two ways to add routines: load a ready-made split, or make one.
+    private var pinnedIDs: Set<String> { Set(pinnedRaw.split(separator: ",").map(String.init)) }
+    private func isPinned(_ routine: Routine) -> Bool { pinnedIDs.contains(routine.id.uuidString) }
+    private func togglePin(_ routine: Routine) { setPinned(routine, !isPinned(routine)) }
+    private func setPinned(_ routine: Routine, _ on: Bool) {
+        var ids = pinnedIDs
+        if on { ids.insert(routine.id.uuidString) } else { ids.remove(routine.id.uuidString) }
+        pinnedRaw = ids.sorted().joined(separator: ",")
+    }
+    /// Pinned routines first; otherwise the stored order.
+    private var sortedRoutines: [Routine] {
+        store.routines.filter(isPinned) + store.routines.filter { !isPinned($0) }
+    }
+
+    /// The exercise library's entry, first thing on the tab: it looks like a search field and opens
+    /// the library with the keyboard already up, so finding an exercise is one tap and typing.
+    private var librarySearch: some View {
+        NavigationLink { ExerciseLibraryView(exercises: store.exercises, autofocus: true) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.pg(size: 15, weight: .bold)).opacity(0.5)
+                Text("운동 라이브러리").font(.pg(size: 15, weight: .semibold)).opacity(0.6)
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 46)
+            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("운동 라이브러리 검색")
+        .accessibilityIdentifier("routine.library")
+    }
+
+    /// "내 루틴 3" with the button to make a routine.
     private var header: some View {
         HStack(spacing: 8) {
             Text("내 루틴").font(PGFont.section)
             Text("\(store.routines.count)").font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
             Spacer()
-            Menu {
-                ForEach(SplitTemplate.allCases) { split in
-                    Button { pendingSplit = split } label: {
-                        Text("\(split.rawValue)  \(split.routines.map(\.name).joined(separator: ", "))")
-                    }
-                    .accessibilityIdentifier("split.\(split.rawValue)")
-                }
-            } label: {
-                Label("프로그램", systemImage: "square.and.arrow.down").font(.pg(size: 13, weight: .bold))
-                    .padding(.horizontal, 12).frame(height: 32)
-                    .background(.primary.opacity(0.1), in: Capsule())
-            }
-            .accessibilityIdentifier("routine.loadSplit")
             Button { showingNew = true } label: {
                 Label("새 루틴", systemImage: "plus").font(.pg(size: 13, weight: .bold))
                     .padding(.horizontal, 12).frame(height: 32)
@@ -100,6 +112,7 @@ struct RoutineListView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
+                    if isPinned(routine) { Image(systemName: "pin.fill").font(.pg(size: 12, weight: .bold)).opacity(0.6) }
                     if routine.id == store.todayRoutine?.id { PGPill(title: "오늘") }
                 }
                 HStack(spacing: 8) {
@@ -118,34 +131,80 @@ struct RoutineListView: View {
 
 // MARK: - Routine editing
 
-/// Exercises of a routine with target sets and reps, reorder and remove. Used by the detail and the new-routine screens.
+/// Exercises of a routine, one card each, with target sets and reps. The add and reorder buttons sit
+/// on top so they stay in reach however long the routine is. Used by the detail and the new-routine screens.
 struct RoutineItemsEditor: View {
     @Environment(\.theme) private var theme
     @Binding var items: [RoutineItem]
     let store: WorkoutStore
+    let addIdentifier: String
+    let onAdd: () -> Void
+    @State private var reordering = false
+    /// The value whose wheel is open, as "<item id>-sets" or "<item id>-reps". One at a time.
+    @State private var editing: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
-                row(index, item)
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            topBar
             if items.isEmpty {
                 Text("종목을 추가하세요").font(PGFont.caption).muted().frame(maxWidth: .infinity, minHeight: 50)
+            } else if reordering {
+                reorderList
+            } else {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in card(index, item) }
+            }
+        }
+        .onChange(of: items.count) { if items.count < 2 { reordering = false } }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Button(action: onAdd) { Label("종목 추가", systemImage: "plus") }
+                .buttonStyle(PGButtonStyle(kind: .secondary, height: 44))
+                .accessibilityIdentifier(addIdentifier)
+            if items.count > 1 {
+                Button { reordering.toggle() } label: {
+                    Label(reordering ? "완료" : "순서 변경", systemImage: reordering ? "checkmark" : "arrow.up.arrow.down")
+                }
+                .buttonStyle(PGButtonStyle(kind: reordering ? .primary : .secondary, height: 44))
+                .accessibilityIdentifier("routine.reorder")
             }
         }
     }
 
-    private func row(_ index: Int, _ item: RoutineItem) -> some View {
-        let exercise = store.exercise(id: item.exerciseID)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+    /// Reorder mode: compact rows with drag handles, so a long routine fits on one screen.
+    private var reorderList: some View {
+        List {
+            ForEach(items) { item in
+                let exercise = store.exercise(id: item.exerciseID)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(1)
                     if let exercise { Text(exercise.muscleSummary).font(.pg(size: 11)).lineLimit(1).muted() }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowBackground(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous).fill(.primary.opacity(0.06)).padding(.vertical, 3))
+                .listRowSeparator(.hidden)
+            }
+            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .environment(\.editMode, .constant(.active))
+        .foregroundStyle(theme.text)
+        .frame(height: CGFloat(items.count) * 62)
+    }
+
+    private func card(_ index: Int, _ item: RoutineItem) -> some View {
+        let exercise = store.exercise(id: item.exerciseID)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 16, weight: .bold)).lineLimit(2)
+                    if let exercise { Text(exercise.muscleSummary).font(.pg(size: 12)).lineLimit(1).muted() }
+                }
                 Spacer(minLength: 4)
-                // Order and removal tucked into one menu, instead of three round buttons on every row.
+                // Removal, and order for those who prefer a menu, tucked into one place.
                 Menu {
                     if item.weightKg == nil {
                         Button { items[index].weightKg = lastTopSet(item) ?? WeightUnit.current.kg(from: WeightUnit.current.barWeight) } label: {
@@ -162,13 +221,19 @@ struct RoutineItemsEditor: View {
                 .accessibilityLabel("\(exercise?.displayName ?? "종목") 메뉴")
             }
             HStack(spacing: 10) {
-                counter("세트", value: item.sets, range: 1...10) { items[index].sets = $0 }
-                counter("회", value: item.reps, range: 1...50) { items[index].reps = $0 }
+                valueTag("세트", key: "\(item.id)-sets", value: item.sets)
+                valueTag("회", key: "\(item.id)-reps", value: item.reps)
+            }
+            if let editing, editing.hasPrefix("\(item.id)-") {
+                if editing.hasSuffix("-sets") { wheel(1...10, selection: $items[index].sets) }
+                else { wheel(1...50, selection: $items[index].reps) }
             }
             // Most items follow last time's weight; the line appears only once a target is set.
             if item.weightKg != nil { weightCounter(index, item) }
         }
-        .padding(.vertical, 10)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
     }
 
     /// Last time's heaviest working set of the item's exercise.
@@ -214,20 +279,38 @@ struct RoutineItemsEditor: View {
         items.swapAt(index, target)
     }
 
-    private func counter(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.pg(size: 12, weight: .bold)).muted().frame(width: 30, alignment: .leading)
-            Button { set(max(value - 1, range.lowerBound)) } label: { Image(systemName: "minus").frame(width: 32, height: 32) }
-                .accessibilityLabel("\(title) 빼기")
-            Text("\(value)").font(.pg(size: 16, weight: .black)).monospacedDigit().frame(minWidth: 26)
-            Button { set(min(value + 1, range.upperBound)) } label: { Image(systemName: "plus").frame(width: 32, height: 32) }
-                .accessibilityLabel("\(title) 더하기")
+    /// The number and its unit; tapping opens the wheel below, tapping again closes it.
+    private func valueTag(_ title: String, key: String, value: Int) -> some View {
+        let open = editing == key
+        return Button { editing = open ? nil : key } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(value)").font(.pg(size: 22, weight: .black)).monospacedDigit()
+                Text(title).font(.pg(size: 12, weight: .bold)).opacity(0.7)
+                Image(systemName: "chevron.down").font(.pg(size: 11, weight: .bold)).opacity(0.6)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(open ? AnyShapeStyle(theme.onAccent) : AnyShapeStyle(.primary))
+            .background(open ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(.primary.opacity(0.1)),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .font(.pg(size: 12, weight: .bold))
         .buttonStyle(.plain)
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity)
-        .background(.primary.opacity(0.06), in: Capsule())
+        .accessibilityLabel("\(title) \(value)")
+        .accessibilityHint(open ? "눌러서 닫기" : "눌러서 숫자 고르기")
+        .accessibilityAddTraits(open ? .isSelected : [])
+    }
+
+    private func wheel(_ range: ClosedRange<Int>, selection: Binding<Int>) -> some View {
+        Picker("", selection: selection) {
+            ForEach(range, id: \.self) { Text("\($0)").font(.pg(size: 20, weight: .black)).tag($0) }
+        }
+        .pickerStyle(.wheel)
+        .labelsHidden()
+        .frame(height: 120).clipped()
+        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .transition(.opacity)
     }
 }
 
@@ -272,10 +355,7 @@ struct RoutineDetailView: View {
             Button(action: start) { Label("운동 시작", systemImage: "play.fill") }
                 .buttonStyle(PGButtonStyle())
                 .accessibilityIdentifier("routine.start")
-            RoutineItemsEditor(items: items, store: store).pgCard(padding: 12)
-            Button { showingPicker = true } label: { Label("종목 추가", systemImage: "plus") }
-                .buttonStyle(PGButtonStyle(kind: .secondary))
-                .accessibilityIdentifier("routine.addExercise")
+            RoutineItemsEditor(items: items, store: store, addIdentifier: "routine.addExercise") { showingPicker = true }
             if let errorMessage { Text(errorMessage).font(PGFont.caption).foregroundStyle(.red) }
             Button("루틴 삭제", role: .destructive) { confirmingDelete = true }
                 .font(.pg(size: 13, weight: .bold)).foregroundStyle(.red)
@@ -338,10 +418,7 @@ struct NewRoutineView: View {
                             .padding(.horizontal, 14).frame(height: 50)
                             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityIdentifier("newRoutine.name")
-                        RoutineItemsEditor(items: $items, store: store)
-                        Button { showingPicker = true } label: { Label("종목 추가", systemImage: "plus") }
-                            .buttonStyle(PGButtonStyle(kind: .secondary))
-                            .accessibilityIdentifier("newRoutine.addExercise")
+                        RoutineItemsEditor(items: $items, store: store, addIdentifier: "newRoutine.addExercise") { showingPicker = true }
                     }
                     .padding(PGMetric.screenPadding).padding(.bottom, 80)
                     .foregroundStyle(theme.text)
@@ -371,7 +448,7 @@ struct NewRoutineView: View {
 // MARK: - Weekly plan
 
 /// The weekly plan in one card: one line saying what the plan does and a strip of seven days.
-/// In 요일 고정 a day is tapped to pick its routine (or rest); in 연속 순환 the strip previews the
+/// In 요일 고정 a day is tapped to pick its routine (or rest); in 순환 the strip previews the
 /// coming week. How the plan works (the mode, rest days, restart) lives in a sheet behind 방식,
 /// since it is set once and rarely touched.
 struct WeekPlanCard: View {
@@ -388,14 +465,14 @@ struct WeekPlanCard: View {
                 Spacer()
                 Button { showingSettings = true } label: {
                     HStack(spacing: 4) {
-                        Text(store.planMode == .weekday ? "요일 고정" : "연속 순환")
+                        Text(store.planMode == .weekday ? "요일 고정" : "순환")
                         Image(systemName: "chevron.right").font(.pg(size: 10, weight: .bold))
                     }
                     .font(.pg(size: 12, weight: .bold)).opacity(0.7)
                     .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("플랜 방식 \(store.planMode == .weekday ? "요일 고정" : "연속 순환"), 바꾸기")
+                .accessibilityLabel("플랜 방식 \(store.planMode == .weekday ? "요일 고정" : "순환"), 바꾸기")
                 .accessibilityIdentifier("plan.settings")
             }
             Text(caption).font(.pg(size: 12)).lineLimit(1).minimumScaleFactor(0.85).muted()
@@ -445,7 +522,7 @@ struct WeekPlanCard: View {
         }
     }
 
-    // MARK: 연속 순환
+    // MARK: 순환
 
     /// The coming seven days the rotation produces, today first.
     private var rotationStrip: some View {
@@ -530,7 +607,7 @@ struct PlanSettingsSheet: View {
             VStack(spacing: 0) {
                 option(.weekday, "요일 고정", "월요일은 가슴, 수요일은 등처럼 요일마다 루틴을 정해요")
                 Divider().overlay(.primary.opacity(0.12))
-                option(.rotation, "연속 순환", "요일과 상관없이 운동한 날 기준으로 루틴을 순서대로 돌려요")
+                option(.rotation, "순환", "요일과 상관없이 운동한 날 기준으로 루틴을 순서대로 돌려요")
             }
             .pgCard(padding: 12)
             if store.planMode == .rotation {

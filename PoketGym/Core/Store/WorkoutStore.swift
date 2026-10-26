@@ -470,7 +470,7 @@ final class WorkoutStore {
     }
 
     func setRotationRestDays(_ days: Int) {
-        rotationRestDays = min(max(days, 0), 3)
+        rotationRestDays = min(max(days, 0), 6)
         savePlan()
     }
 
