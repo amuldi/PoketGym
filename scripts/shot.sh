@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build, launch in the simulator with demo data, and save a screenshot.
-#   scripts/shot.sh <name> [TAB=home|routine|insight|mypage] [THEME=MONO] [extra ENV=VALUE ...]
+#   scripts/shot.sh <name> [TAB=home|routine|insight|mypage] [extra ENV=VALUE ...]
 # Output: build/shots/<name>.png. Use PG_DEMO=0 to see the real on-disk store instead of demo data, DEMO=empty for a first launch.
 set -euo pipefail
 cd "$(dirname "$0")/.."

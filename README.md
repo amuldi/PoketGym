@@ -21,7 +21,7 @@ xcodebuild test -project PoketGym.xcodeproj -scheme PoketGym \
 ```
 PoketGym/
   App/            앱 진입점, 탭 바, 앱 이름
-  DesignSystem/   테마(Theme), 글꼴(Typography), 공통 컴포넌트, 근육 지도(MuscleFigure), 물결 막대(Wave)
+  DesignSystem/   색(Theme), 글꼴(Typography), 공통 컴포넌트, 근육 지도(MuscleFigure), 물결 막대(Wave)
   Core/
     Models/       운동, 세트, 세션, 루틴, 스티커, 컬렉션, 체성분 같은 값 타입
     Data/         번들 데이터: 운동 라이브러리, 스티커 300종, 컬렉션 30개, 시작용 샘플
@@ -46,7 +46,6 @@ PoketGym_Asset/   이미지 원본과 생성물 (앱에는 들어가지 않음)
 ```sh
 scripts/shot.sh home TAB=home                          # 홈
 scripts/shot.sh insight TAB=insight PAGE=training      # 분석 훈련 (PAGE=today|training|body)
-scripts/shot.sh theme TAB=home THEME=COBALT            # 다른 테마로
 scripts/shot.sh workout SCREEN=workout                 # 운동 중 (SCREEN=start|workout|post)
 scripts/shot.sh result SCREEN=post STAGE=result        # 운동 직후 (STAGE=reveal|result)
 scripts/shot.sh card SCREEN=share TEMPLATE=영수증 PHOTO=/path/a.jpg   # 공유 카드 (SCREEN=share|sharesummary)
