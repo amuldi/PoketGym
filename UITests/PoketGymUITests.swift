@@ -94,10 +94,13 @@ final class PoketGymUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["오늘 운동, 얼마나 힘들었나요?"].waitForExistence(timeout: 5))
         screenshot(app, "survey")
+        // Four questions, one tap each: effort, tiredness going in, condition, sleep.
         app.buttons["힘들었어요"].tap()
+        XCTAssertTrue(app.staticTexts["운동 전에 몸은 얼마나 피곤했나요?"].waitForExistence(timeout: 3))
+        app.buttons["괜찮았어요"].tap()
         app.buttons["좋음"].tap()
-        // Sleep is asked only when the Health app has no record of last night.
-        if app.buttons["6~7시간"].waitForExistence(timeout: 2) { app.buttons["6~7시간"].tap() }
+        XCTAssertTrue(app.buttons["6~7시간"].waitForExistence(timeout: 3))
+        app.buttons["6~7시간"].tap()
 
         let pack = app.descendants(matching: .any)["pack"]
         if pack.waitForExistence(timeout: 5) {

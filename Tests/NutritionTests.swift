@@ -84,6 +84,19 @@ final class NutritionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
     }
 
+    func testProfileFollowsLatestBodyMeasurement() {
+        let store = NutritionStore(directory: nil, calendar: calendar)
+        store.syncBody(from: BodyComposition(date: .now, sex: .male, heightCm: 180, weightKg: 80, bodyFatPercent: 15, source: .manual))
+        XCTAssertNil(store.profile)   // nothing to sync until the goal is set
+        store.profile = profile
+        store.syncBody(from: BodyComposition(date: .now, sex: .female, heightCm: 165, weightKg: 58.5, bodyFatPercent: 22, source: .health))
+        XCTAssertEqual(store.profile?.sex, .female)
+        XCTAssertEqual(store.profile?.heightCm, 165)
+        XCTAssertEqual(store.profile?.weightKg, 58.5)
+        XCTAssertEqual(store.profile?.age, 28)   // age is kept
+        XCTAssertEqual(store.profile?.goal, .bulk)
+    }
+
     func testMealSlotFitsTimeOfDay() {
         func at(_ hour: Int) -> Date { calendar.date(bySettingHour: hour, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_800_000_000))! }
         XCTAssertEqual(MealSlot.current(at: at(8), calendar: calendar), .breakfast)
