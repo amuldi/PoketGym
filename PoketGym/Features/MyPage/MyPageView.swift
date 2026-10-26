@@ -298,28 +298,3 @@ struct MyPageView: View {
         }
     }
 }
-
-/// Wrapping row of small capsules; one can be highlighted with the accent.
-struct ChipFlow: View {
-    @Environment(\.theme) private var theme
-    let items: [String]
-    var highlight: String?
-
-    var body: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(items, id: \.self) { item in
-                Text(item).font(.pg(size: 11.5, weight: .bold)).lineLimit(1)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .foregroundStyle(item == highlight ? theme.onAccent : theme.cardText)
-                    .background(item == highlight ? AnyShapeStyle(theme.accentColor) : AnyShapeStyle(.primary.opacity(0.12)), in: Capsule())
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private extension Array {
-    func chunked(into size: Int) -> [[Element]] {
-        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
-    }
-}

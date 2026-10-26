@@ -88,15 +88,6 @@ enum StrengthStandards {
         }
     }
 
-    /// One- or two-syllable label for tight spaces.
-    static func shortName(exerciseID: String) -> String {
-        switch exerciseID {
-        case "bench_press": "벤치"
-        case "shoulder_press": "숄더"
-        default: displayName(exerciseID: exerciseID)
-        }
-    }
-
     /// Middle level of the given lifts (the lower middle for an even count); nil when empty.
     static func overallLevel(_ assessments: [StrengthAssessment]) -> StrengthLevel? {
         let levels = assessments.map(\.level).sorted()

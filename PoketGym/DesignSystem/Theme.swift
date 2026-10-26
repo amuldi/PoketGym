@@ -35,7 +35,6 @@ struct Theme: Identifiable, Hashable, Sendable {
     var text: Color { Color(hex: textHex(on: background)) }
     var cardText: Color { Color(hex: textHex(on: card)) }
     var onAccent: Color { Color(hex: textHex(on: accent)) }
-    var onAccent2: Color { Color(hex: textHex(on: accent2)) }
 
     /// Muscle highlight: accent 2, or the default heat red when accent 2 is pale or gray (such a tint is invisible on the gray body).
     var heat: Color { Self.chroma(accent2) < 0.3 ? .heat : accent2Color }

@@ -463,19 +463,6 @@ final class WorkoutStore {
         savePlan()
     }
 
-    func toggleTrainingDay(_ weekday: Int) {
-        var days = trainingDays
-        if days.contains(weekday) { days.remove(weekday) } else { days.insert(weekday) }
-        setTrainingDays(days)
-    }
-
-    func clearPlan() {
-        weekPlan = [:]
-        planMode = .weekday
-        rotationRestDays = 1
-        savePlan()
-    }
-
     func setPlanMode(_ mode: PlanMode, now: Date = .now) {
         if mode == .rotation, planMode != .rotation { rotationStart = Calendar.current.startOfDay(for: now) }
         planMode = mode
