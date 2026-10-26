@@ -63,29 +63,3 @@ private struct RippleEdge: Shape {
         return path
     }
 }
-
-/// Rings that spread out from the center once each time `trigger` changes.
-struct RippleRings: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let trigger: Int
-    var color: Color = .primary
-    var rings = 2
-    var maxScale: CGFloat = 2.4
-    @State private var start: Date?
-
-    var body: some View {
-        TimelineView(.animation(paused: start == nil || reduceMotion)) { context in
-            let elapsed = start.map { context.date.timeIntervalSince($0) } ?? 10
-            ZStack {
-                ForEach(0..<rings, id: \.self) { i in
-                    let p = min(max((elapsed - Double(i) * 0.18) / 0.9, 0), 1)
-                    Circle().stroke(color, lineWidth: 2)
-                        .scaleEffect(1 + (maxScale - 1) * p)
-                        .opacity(p > 0 && p < 1 ? (1 - p) * 0.6 : 0)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .onChange(of: trigger) { _, _ in if !reduceMotion { start = .now } }
-    }
-}
