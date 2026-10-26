@@ -18,16 +18,16 @@ final class StickerBookTests: XCTestCase {
 
     func testCatalogIsValid() {
         let all = StickerCatalog.all
-        XCTAssertEqual(all.count, 100)
+        XCTAssertEqual(all.count, 300)
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
         XCTAssertTrue(all.allSatisfy { $0.kg > 0 && !$0.nameKo.isEmpty && !$0.counter.isEmpty })
         XCTAssertTrue(all.allSatisfy { $0.credit.isInHouse })
     }
 
-    func testHalfAreAnimalsAndHalfAreVehicles() {
+    func testAnimalsAndDinosaursOutnumberNoOneThing() {
         let animals: Set<Sticker.Category> = [.animal, .dinosaur]
-        XCTAssertEqual(StickerCatalog.all.filter { animals.contains($0.category) }.count, 50)
-        XCTAssertEqual(StickerCatalog.all.filter { !animals.contains($0.category) }.count, 50)
+        XCTAssertEqual(StickerCatalog.all.filter { animals.contains($0.category) }.count, 130)
+        XCTAssertEqual(StickerCatalog.all.filter { !animals.contains($0.category) }.count, 170)
         XCTAssertFalse(StickerCatalog.all.contains { [.weapon, .legendaryWeapon, .missile].contains($0.category) })
     }
 

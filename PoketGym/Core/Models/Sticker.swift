@@ -6,6 +6,7 @@ struct Sticker: Identifiable, Hashable, Sendable {
         case animal, vehicle, object, military, aircraft, ship, structure
         case legendaryWeapon
         case fighter, carrier, weapon, armored, tank, missile, dinosaur
+        case meteorite, space
 
         var displayName: String {
             switch self {
@@ -24,6 +25,8 @@ struct Sticker: Identifiable, Hashable, Sendable {
             case .tank: "탱크"
             case .missile: "미사일"
             case .dinosaur: "공룡과 고대 생물"
+            case .meteorite: "운석"
+            case .space: "우주"
             }
         }
 

@@ -14,6 +14,8 @@ struct RoutineListView: View {
     var body: some View {
         NavigationStack {
             PGScreen(title: "ROUTINE") {
+                // Search, plan and routines sit closer than the page's usual section gap: one working area.
+                VStack(alignment: .leading, spacing: 16) {
                 librarySearch
                 WeekPlanCard(store: store)
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
@@ -32,6 +34,7 @@ struct RoutineListView: View {
                         }
                         .accessibilityIdentifier("routine.\(routine.name)")
                     }
+                }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -479,6 +482,9 @@ struct WeekPlanCard: View {
             if store.planMode == .weekday { weekdayStrip } else { rotationStrip }
         }
         .pgCard()
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.environment["PG_SHEET"] == "plan" { showingSettings = true } }
+        #endif
         .sheet(isPresented: $showingSettings) {
             PlanSettingsSheet(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
@@ -490,7 +496,8 @@ struct WeekPlanCard: View {
         case .weekday:
             store.trainingDays.isEmpty ? "요일을 눌러 루틴을 정해요" : "주 \(store.trainingDays.count)일  요일을 눌러 루틴을 바꿔요"
         case .rotation:
-            (store.routines.map { Self.short($0.name) } + [store.rotationRestDays == 0 ? "다시 처음" : "휴식 \(store.rotationRestDays)일"]).joined(separator: " → ")
+            (store.routines.flatMap { [Self.short($0.name)] + (store.restAfter($0) > 0 ? ["휴식 \(store.restAfter($0))일"] : []) }
+                + (store.routines.last.map { store.restAfter($0) == 0 } ?? true ? ["다시 처음"] : [])).joined(separator: " → ")
         }
     }
 
@@ -596,14 +603,10 @@ struct PlanSettingsSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let store: WorkoutStore
+    @State private var height: CGFloat = 300
 
     var body: some View {
         VStack(alignment: .leading, spacing: PGMetric.gap) {
-            HStack {
-                Text("플랜 방식").font(PGFont.question)
-                Spacer()
-                Button("완료") { dismiss() }.font(.pg(size: 15, weight: .bold))
-            }
             VStack(spacing: 0) {
                 option(.weekday, "요일 고정", "월요일은 가슴, 수요일은 등처럼 요일마다 루틴을 정해요")
                 Divider().overlay(.primary.opacity(0.12))
@@ -612,11 +615,15 @@ struct PlanSettingsSheet: View {
             .pgCard(padding: 12)
             if store.planMode == .rotation {
                 VStack(spacing: 0) {
-                    PGRow("한 바퀴 뒤 휴식") {
-                        HStack(spacing: 8) {
-                            stepper("minus", label: "휴식 하루 줄이기") { store.setRotationRestDays(store.rotationRestDays - 1) }
-                            Text("\(store.rotationRestDays)일").font(.pg(size: 15, weight: .black)).monospacedDigit().frame(minWidth: 30)
-                            stepper("plus", label: "휴식 하루 늘리기") { store.setRotationRestDays(store.rotationRestDays + 1) }
+                    // One row per routine, in rotation order: how many rest days follow it.
+                    ForEach(Array(store.routines.enumerated()), id: \.element.id) { index, routine in
+                        if index > 0 { Divider().overlay(.primary.opacity(0.12)) }
+                        PGRow("\(routine.name) 뒤 휴식") {
+                            HStack(spacing: 8) {
+                                stepper("minus", label: "\(routine.name) 뒤 휴식 하루 줄이기") { store.setRestAfter(routineID: routine.id, days: store.restAfter(routine) - 1) }
+                                Text("\(store.restAfter(routine))일").font(.pg(size: 15, weight: .black)).monospacedDigit().frame(minWidth: 30)
+                                stepper("plus", label: "\(routine.name) 뒤 휴식 하루 늘리기") { store.setRestAfter(routineID: routine.id, days: store.restAfter(routine) + 1) }
+                            }
                         }
                     }
                     Divider().overlay(.primary.opacity(0.12))
@@ -627,12 +634,15 @@ struct PlanSettingsSheet: View {
                 }
                 .pgCard(padding: 12)
             }
-            Spacer(minLength: 0)
         }
-        .padding(PGMetric.screenPadding)
+        .padding(.horizontal, PGMetric.screenPadding).padding(.top, 20).padding(.bottom, 12)
         .foregroundStyle(theme.text)
+        // The sheet is as tall as its content; closing is a swipe down or a tap outside it.
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { proxy in Color.clear.onAppear { height = proxy.size.height }.onChange(of: proxy.size.height) { height = proxy.size.height } })
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.bg.ignoresSafeArea())
-        .presentationDetents([.medium])
+        .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .animation(.snappy, value: store.planMode)
     }

@@ -56,6 +56,9 @@ final class WorkoutStore {
     private(set) var planMode: PlanMode = .weekday
     /// Rest days after each full rotation (3-split + 1 rest).
     private(set) var rotationRestDays = 1
+    /// Rest days after a specific routine in the rotation; a routine missing here uses the default
+    /// (`rotationRestDays` after the last routine, none after the others).
+    private(set) var rotationRest: [UUID: Int] = [:]
     /// Workouts from this day on count toward the rotation.
     private(set) var rotationStart: Date = .distantPast
     let stickerBook: StickerBook
@@ -117,6 +120,7 @@ final class WorkoutStore {
             weekPlan = WeekPlanStorage.load()
             planMode = WeekPlanStorage.loadMode()
             rotationRestDays = WeekPlanStorage.loadRestDays()
+            rotationRest = WeekPlanStorage.loadRestPerRoutine()
             rotationStart = WeekPlanStorage.loadRotationStart()
             reviews = Dictionary(try repository.loadReviews().map { ($0.sessionID, $0) }, uniquingKeysWith: { _, new in new })
         } catch {
@@ -474,6 +478,17 @@ final class WorkoutStore {
         savePlan()
     }
 
+    /// Rest days after this routine in the rotation (0...6).
+    func restAfter(_ routine: Routine) -> Int {
+        if let days = rotationRest[routine.id] { return days }
+        return routine.id == routines.last?.id ? rotationRestDays : 0
+    }
+
+    func setRestAfter(routineID: UUID, days: Int) {
+        rotationRest[routineID] = min(max(days, 0), 6)
+        savePlan()
+    }
+
     /// Starts the rotation over from the first routine today.
     func restartRotation(now: Date = .now) {
         rotationStart = Calendar.current.startOfDay(for: now).addingTimeInterval(1)
@@ -482,7 +497,7 @@ final class WorkoutStore {
     }
 
     private func savePlan() {
-        if repository != nil { WeekPlanStorage.save(weekPlan, mode: planMode, restDays: rotationRestDays, rotationStart: rotationStart) }
+        if repository != nil { WeekPlanStorage.save(weekPlan, mode: planMode, restDays: rotationRestDays, rotationStart: rotationStart, restPerRoutine: rotationRest) }
     }
 
     // MARK: - Restore
@@ -548,7 +563,7 @@ enum PlanMode: String, CaseIterable, Sendable {
 
 /// The weekly plan lives in UserDefaults: it is a small preference, not workout history.
 enum WeekPlanStorage {
-    private static let planKey = "weekPlan", modeKey = "planMode", restKey = "rotationRestDays", startKey = "rotationStart"
+    private static let planKey = "weekPlan", modeKey = "planMode", restKey = "rotationRestDays", restPerKey = "rotationRestPerRoutine", startKey = "rotationStart"
 
     static func load() -> [Int: UUID] {
         guard let raw = UserDefaults.standard.dictionary(forKey: planKey) as? [String: String] else { return [:] }
@@ -563,14 +578,20 @@ enum WeekPlanStorage {
         UserDefaults.standard.object(forKey: restKey) == nil ? 1 : UserDefaults.standard.integer(forKey: restKey)
     }
 
+    static func loadRestPerRoutine() -> [UUID: Int] {
+        guard let raw = UserDefaults.standard.dictionary(forKey: restPerKey) as? [String: Int] else { return [:] }
+        return raw.reduce(into: [:]) { result, pair in if let id = UUID(uuidString: pair.key) { result[id] = pair.value } }
+    }
+
     static func loadRotationStart() -> Date {
         (UserDefaults.standard.object(forKey: startKey) as? Date) ?? .distantPast
     }
 
-    static func save(_ plan: [Int: UUID], mode: PlanMode, restDays: Int, rotationStart: Date) {
+    static func save(_ plan: [Int: UUID], mode: PlanMode, restDays: Int, rotationStart: Date, restPerRoutine: [UUID: Int] = [:]) {
         UserDefaults.standard.set(plan.reduce(into: [String: String]()) { $0[String($1.key)] = $1.value.uuidString }, forKey: planKey)
         UserDefaults.standard.set(mode.rawValue, forKey: modeKey)
         UserDefaults.standard.set(restDays, forKey: restKey)
+        UserDefaults.standard.set(restPerRoutine.reduce(into: [String: Int]()) { $0[$1.key.uuidString] = $1.value }, forKey: restPerKey)
         UserDefaults.standard.set(rotationStart, forKey: startKey)
     }
 }

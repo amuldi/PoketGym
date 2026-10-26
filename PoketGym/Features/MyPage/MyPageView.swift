@@ -86,36 +86,39 @@ struct MyPageView: View {
 
     // MARK: Profile
 
-    /// The avatar, name and three totals on the left, the muscleman on the right. Tapping the avatar
-    /// edits the profile, the same screen as in Settings.
+    /// Big totals on the left, the physical trophy behind them on the right, then the two level pills
+    /// and the sticker book row. Tapping the avatar edits the profile, the same screen as in Settings.
     private var profileHeader: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
         let lifetime = WeightUnit.current.big(store.lifetimeTotalKg)
-        return HStack(alignment: .bottom, spacing: 8) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Button { editingProfile = true } label: { avatar(36) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("프로필 편집")
-                        .accessibilityIdentifier("mypage.profile")
-                    Text(profile.displayName).font(.pg(size: 17, weight: .bold)).lineLimit(1)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Button { editingProfile = true } label: { avatar(28) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("프로필 편집")
+                    .accessibilityIdentifier("mypage.profile")
+                Text(profile.displayName).font(.pg(size: 15, weight: .bold)).lineLimit(1)
+            }
+            ZStack(alignment: .topTrailing) {
+                trophy
+                VStack(alignment: .leading, spacing: 16) {
+                    stat("누적 무게", lifetime.value, lifetime.unit, size: 64)
+                    stat("이번 달", "\(thisMonth.count)", "회", size: 40)
+                    stat("총 운동", "\(store.sessions.count)", "회", size: 40)
                 }
-                strengthLink
-                VStack(alignment: .leading, spacing: 10) {
-                    stat("이번 달", "\(thisMonth.count)", "회")
-                    stat("총 운동", "\(store.sessions.count)", "회")
-                    stat("누적 무게", lifetime.value, lifetime.unit)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 12)
-            trophy
+            HStack(spacing: 10) {
+                physicalPill
+                strengthPill
+            }
+            stickerBookRow
         }
     }
 
-    /// The physical grade trophy where the muscleman used to stand; opens the physical level screen.
+    /// The physical grade trophy, large on the right; opens the physical level screen.
     private var trophy: some View {
         let physical = store.physicalAssessment
         return NavigationLink(value: MyRoute.physical) {
@@ -126,27 +129,63 @@ struct MyPageView: View {
                     Image("Brand/mm_apose").resizable().scaledToFit()
                 }
             }
-            .frame(width: 150, height: 190)
+            .frame(width: 170, height: 260)
+            .offset(x: 10)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(physical.map { "피지컬 \($0.grade.displayName) \($0.score)" } ?? "피지컬 측정")
         .accessibilityIdentifier("mypage.physical")
     }
 
-    /// The overall strength plate and level, under the name; opens the strength screen.
-    private var strengthLink: some View {
+    private func levelPill<Icon: View>(_ title: String, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 8) {
+            icon()
+            Text(title).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.leading, 8).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(.primary.opacity(0.1), in: Capsule())
+    }
+
+    private var physicalPill: some View {
+        let physical = store.physicalAssessment
+        return NavigationLink(value: MyRoute.physical) {
+            levelPill(physical.map { "\($0.grade.displayName) \($0.score)" } ?? "피지컬 측정") {
+                if let physical { Image(physical.grade.imageName).resizable().scaledToFit().frame(width: 40, height: 40) }
+                else { Image(systemName: "figure.arms.open").font(.pg(size: 20)).frame(width: 40, height: 40) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("mypage.physicalPill")
+    }
+
+    /// The overall strength plate and level; opens the strength screen.
+    private var strengthPill: some View {
         let strength = store.overallStrengthLevel
         return NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
-            HStack(spacing: 10) {
+            levelPill(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스") {
                 Image((strength ?? .beginner).plateImageName).resizable().scaledToFit()
-                    .frame(width: 56, height: 56)
+                    .frame(width: 40, height: 40)
                     .saturation(strength == nil ? 0 : 1).opacity(strength == nil ? 0.35 : 1)
-                Text(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스")
-                    .font(.pg(size: 13, weight: .bold)).lineLimit(1)
             }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("mypage.strength")
+    }
+
+    /// The way into the sticker book, with the count that matters.
+    private var stickerBookRow: some View {
+        let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
+        return NavigationLink(value: MyRoute.stickers) {
+            HStack {
+                Text("스티커 \(progress.owned)").font(.pg(size: 15, weight: .bold))
+                Spacer()
+                Text("도감").font(.pg(size: 12, weight: .bold)).muted()
+                Image(systemName: "chevron.right").font(.pg(size: 12, weight: .bold)).muted()
+            }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("mypage.stickers")
     }
 
     private func avatar(_ size: CGFloat) -> some View {
@@ -170,9 +209,9 @@ struct MyPageView: View {
         .overlay(Circle().stroke(theme.text, lineWidth: 2))
     }
 
-    private func stat(_ title: String, _ value: String, _ unit: String) -> some View {
+    private func stat(_ title: String, _ value: String, _ unit: String, size: CGFloat = 28) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            PGNumber(value: value, unit: unit, size: 28)
+            PGNumber(value: value, unit: unit, size: size)
             Text(title).font(.pg(size: 11, weight: .bold)).muted()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
