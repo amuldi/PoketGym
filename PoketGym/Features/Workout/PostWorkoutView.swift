@@ -461,7 +461,6 @@ struct WorkoutResultView: View {
     let report: WorkoutReport?
     let store: WorkoutStore
     @State private var showingShare = false
-    @State private var appeared = 0
     /// Long-pressed sticker lifted off the page, and how far it has been dragged.
     @State private var lifted = false
     @State private var drag: CGSize = .zero
@@ -499,7 +498,6 @@ struct WorkoutResultView: View {
         .fullScreenCover(isPresented: $showingShare) {
             ShareStudioView(content: shareContent, store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
-        .onAppear { Task { try? await Task.sleep(for: .milliseconds(250)); appeared += 1 } }
     }
 
     /// The sticker shown large: the session one, unless it is kept off shared cards (brand cars,
@@ -517,13 +515,11 @@ struct WorkoutResultView: View {
         return ShareContent(session: completion.session, store: store, awards: awards, recordText: record)
     }
 
-    /// The sticker is the hero: large and centered, rings spreading as it lands. Long-press lifts it;
+    /// The sticker is the hero: large and centered. Long-press lifts it;
     /// swipe up sticks it on today's calendar cell.
     private func hero(_ award: StickerAward) -> some View {
         VStack(spacing: 10) {
             ZStack {
-                RippleRings(trigger: appeared, color: theme.bgBar, rings: 3, maxScale: 1.9)
-                    .frame(width: 120, height: 120)
                 StickerImage(sticker: award.sticker).frame(width: 170, height: 136)
                     .rotationEffect(.degrees(lifted ? 2 : -5))
                     .scaleEffect(lifted ? 1.08 : 1)

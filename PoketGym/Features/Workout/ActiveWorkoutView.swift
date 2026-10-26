@@ -24,8 +24,6 @@ struct ActiveWorkoutView: View {
     @State private var rest: RestTimer?
     @State private var editing: EditTarget?
     /// The set logged last, and a counter that fires its ripple once it is on screen.
-    @State private var lastLogged: UUID?
-    @State private var rippleTick = 0
     /// Value a tile had when a vertical swipe on it began.
     @State private var swipeStart: Double?
     @AppStorage("restSeconds") private var restSeconds = 90
@@ -400,7 +398,6 @@ struct ActiveWorkoutView: View {
             valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
             Button { editSet(set) } label: {
                 CheckCircle(state: .done)
-                    .overlay { if set.id == lastLogged { RippleRings(trigger: rippleTick, color: progress) } }
                     // The record belongs to the set that broke it, so the badge sits on its check.
                     .overlay(alignment: .topTrailing) { if isRecord { PRBadge().offset(x: 6, y: -4) } }
             }
@@ -749,9 +746,7 @@ struct ActiveWorkoutView: View {
         guard rows.indices.contains(offset) else { return }
         let draft = rows[offset]
         guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup) else { return }
-        lastLogged = set.id
         rpeSetID = set.isWarmup ? nil : set.id
-        Task { try? await Task.sleep(for: .milliseconds(60)); rippleTick += 1 }
         rows.remove(at: offset)
         plans[id] = rows
         current[id] = min(offset, max(rows.count - 1, 0))

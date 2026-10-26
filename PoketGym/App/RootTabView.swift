@@ -209,10 +209,7 @@ struct PGTabBar: View {
             .background(barFill, in: Capsule())
             .overlay(Capsule().stroke(theme.text.opacity(0.1), lineWidth: 1))
             Button(action: onStart) {
-                VStack(spacing: 2) {
-                    PGIconView(icon: hasActiveWorkout ? .dumbbell : .play, size: 18)
-                    Text(hasActiveWorkout ? "이어서" : "시작").font(.pg(size: 10, weight: .bold)).lineLimit(1)
-                }
+                PGIconView(icon: hasActiveWorkout ? .dumbbell : .play, size: 24)
                     .frame(width: 54, height: 54)
                     .foregroundStyle(theme.onActionFill)
                     .background(theme.actionFill, in: Circle())
@@ -260,12 +257,8 @@ struct PGTabBar: View {
     private func button(_ item: AppTab) -> some View {
         let on = tab == item
         return Button { tab = item } label: {
-            VStack(spacing: 3) {
-                Image(systemName: on ? item.selectedIcon : item.icon).font(.pg(size: 19, weight: on ? .semibold : .regular))
-                    .frame(height: 22)
-                Text(item.title).font(.pg(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity).frame(height: 54)
+            Image(systemName: on ? item.selectedIcon : item.icon).font(.pg(size: 22, weight: on ? .semibold : .regular))
+                .frame(maxWidth: .infinity).frame(height: 54)
             .foregroundStyle(ink.opacity(on ? 1 : 0.5))
             .contentShape(Capsule())
         }
