@@ -165,18 +165,22 @@ struct RoutineItemsEditor: View {
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let lifted = draggingID == item.id
-                card(index, item)
-                    .accessibilityAction(named: "위로 이동") { move(index, by: -1) }
-                    .accessibilityAction(named: "아래로 이동") { move(index, by: 1) }
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: CardFramesKey.self, value: [item.id: proxy.frame(in: .named("routineItems"))])
-                    })
-                    // Press and hold lifts the card; drag it up or down and the others make room.
-                    .scaleEffect(lifted ? 1.03 : 1)
-                    .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 12, y: 6)
-                    .offset(y: lifted ? dragTranslation - ((frames[item.id]?.midY ?? dragStartMidY) - dragStartMidY) : 0)
-                    .zIndex(lifted ? 1 : 0)
-                    .gesture(reorderGesture(item.id))
+                // The frame is read from this wrapper, outside the card's own offset, so it is where the
+                // card sits in the list and not where the finger has carried it.
+                VStack(spacing: 0) {
+                    card(index, item)
+                        .accessibilityAction(named: "위로 이동") { move(index, by: -1) }
+                        .accessibilityAction(named: "아래로 이동") { move(index, by: 1) }
+                        // Press and hold lifts the card; drag it up or down and the others make room.
+                        .scaleEffect(lifted ? 1.03 : 1)
+                        .shadow(color: .black.opacity(lifted ? 0.3 : 0), radius: 12, y: 6)
+                        .offset(y: lifted ? dragTranslation - ((frames[item.id]?.midY ?? dragStartMidY) - dragStartMidY) : 0)
+                        .gesture(reorderGesture(item.id))
+                }
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: CardFramesKey.self, value: [item.id: proxy.frame(in: .named("routineItems"))])
+                })
+                .zIndex(lifted ? 1 : 0)
             }
         }
         .coordinateSpace(name: "routineItems")

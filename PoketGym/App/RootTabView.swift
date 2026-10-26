@@ -40,7 +40,12 @@ struct RootTabView: View {
     @State private var showingActive = false
     @State private var sharedSession: WorkoutSession?
     @State private var sharingSummary = false
+    #if DEBUG
+    @State private var debugSheet: String?
+    #endif
     @State private var profile = ProfileStore()
+    @State private var nutrition = RootTabView.makeNutrition()
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(ThemeStorage.key) private var themeID = Theme.default.id
     /// Read here only so a unit change rebuilds every screen with the new unit.
@@ -54,6 +59,7 @@ struct RootTabView: View {
         switch env["PG_PAGE"] {
         case "training": page = .training
         case "body": page = .body
+        case "nutrition": page = .nutrition
         default: break
         }
         #endif
@@ -95,6 +101,7 @@ struct RootTabView: View {
         .environment(\.theme, theme)
         .environment(\.surfaceStyle, surface)
         .environment(profile)
+        .environment(nutrition)
         .environment(navigator)
         .preferredColorScheme(theme.colorScheme)
         .tint(theme.text)
@@ -133,9 +140,33 @@ struct RootTabView: View {
             ShareStudioView(content: ShareContent(session: session, store: workoutStore), store: workoutStore)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .onChange(of: nutrition.version) { _, _ in NutritionReminder.reschedule(nutrition: nutrition, store: workoutStore) }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { NutritionReminder.reschedule(nutrition: nutrition, store: workoutStore) } }
         #if DEBUG
         .task { applyDebugScreen() }
+        .sheet(item: Binding(get: { debugSheet.map(DebugSheet.init) }, set: { debugSheet = $0?.name })) { sheet in
+            Group {
+                switch sheet.name {
+                case "meal": MealSheet()
+                case "setup": NutritionSetupView(store: workoutStore, nutrition: nutrition, asSheet: true)
+                default: DayDetailSheet(store: workoutStore, day: .now)
+                }
+            }
+            .environment(\.theme, theme).environment(nutrition).preferredColorScheme(theme.colorScheme)
+        }
         #endif
+    }
+
+    #if DEBUG
+    private struct DebugSheet: Identifiable { let name: String; var id: String { name } }
+    #endif
+
+    private static func makeNutrition() -> NutritionStore {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PG_DEMO"] == "1" { return DemoData.nutrition() }
+        if ProcessInfo.processInfo.environment["PG_DEMO"] == "empty" { return NutritionStore(directory: nil) }
+        #endif
+        return NutritionStore()
     }
 
     private func start() {
@@ -153,6 +184,8 @@ struct RootTabView: View {
             sharedSession = workoutStore.sessions.first
         case "sharesummary":
             sharingSummary = true
+        case "meal", "day", "setup":
+            debugSheet = screen
         case "workout", "post":
             guard workoutStore.activeWorkout != nil || (try? workoutStore.startWorkout(from: workoutStore.todayRoutine ?? SampleData.routines[0])) != nil,
                   let first = workoutStore.activeWorkout?.exerciseIDs.first else { return }

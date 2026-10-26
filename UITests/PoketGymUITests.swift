@@ -37,7 +37,7 @@ final class PoketGymUITests: XCTestCase {
         let firstID = trash.element(boundBy: 0).identifier, secondID = trash.element(boundBy: 1).identifier
         // Press the card away from its buttons (on the muscle figure) and drag it below the next card.
         let start = trash.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 0.5))
-        let end = trash.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 2.5))
+        let end = trash.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 0.5))
         start.press(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertEqual(trash.element(boundBy: 0).identifier, secondID, "the next exercise moved up")
         XCTAssertEqual(trash.element(boundBy: 1).identifier, firstID, "the dragged exercise moved down")
