@@ -51,7 +51,6 @@ struct MyPageView: View {
                     .accessibilityIdentifier("mypage.settings")
             }) {
                 profileHeader
-                highlights
                 shelfTabs
                 shelfContent
             }
@@ -87,23 +86,22 @@ struct MyPageView: View {
 
     // MARK: Profile
 
-    /// The muscleman on the left, the avatar, name and three totals on the right. Tapping the avatar
+    /// The avatar, name and three totals on the left, the muscleman on the right. Tapping the avatar
     /// edits the profile, the same screen as in Settings.
     private var profileHeader: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)
         let thisMonth = store.sessions.filter { month?.contains($0.date) ?? false }
         let lifetime = WeightUnit.current.big(store.lifetimeTotalKg)
         return HStack(alignment: .bottom, spacing: 8) {
-            Image("Brand/mm_apose").resizable().scaledToFit().frame(width: 150)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Button { editingProfile = true } label: { avatar(48) }
+                    Button { editingProfile = true } label: { avatar(36) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("프로필 편집")
                         .accessibilityIdentifier("mypage.profile")
-                    Text(profile.displayName).font(PGFont.title).lineLimit(1)
+                    Text(profile.displayName).font(.pg(size: 17, weight: .bold)).lineLimit(1)
                 }
+                strengthLink
                 VStack(alignment: .leading, spacing: 10) {
                     stat("이번 달", "\(thisMonth.count)", "회")
                     stat("총 운동", "\(store.sessions.count)", "회")
@@ -113,7 +111,42 @@ struct MyPageView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 12)
+            trophy
         }
+    }
+
+    /// The physical grade trophy where the muscleman used to stand; opens the physical level screen.
+    private var trophy: some View {
+        let physical = store.physicalAssessment
+        return NavigationLink(value: MyRoute.physical) {
+            Group {
+                if let physical {
+                    Image(physical.grade.imageName).resizable().scaledToFit()
+                } else {
+                    Image("Brand/mm_apose").resizable().scaledToFit()
+                }
+            }
+            .frame(width: 150, height: 190)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(physical.map { "피지컬 \($0.grade.displayName) \($0.score)" } ?? "피지컬 측정")
+        .accessibilityIdentifier("mypage.physical")
+    }
+
+    /// The overall strength plate and level, under the name; opens the strength screen.
+    private var strengthLink: some View {
+        let strength = store.overallStrengthLevel
+        return NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
+            HStack(spacing: 10) {
+                Image((strength ?? .beginner).plateImageName).resizable().scaledToFit()
+                    .frame(width: 56, height: 56)
+                    .saturation(strength == nil ? 0 : 1).opacity(strength == nil ? 0.35 : 1)
+                Text(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스")
+                    .font(.pg(size: 13, weight: .bold)).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("mypage.strength")
     }
 
     private func avatar(_ size: CGFloat) -> some View {
@@ -143,39 +176,6 @@ struct MyPageView: View {
             Text(title).font(.pg(size: 11, weight: .bold)).muted()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: Highlights
-
-    /// One chip per place to go, each with the one value that matters there.
-    private var highlights: some View {
-        let physical = store.physicalAssessment
-        let strength = store.overallStrengthLevel
-        let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
-        return FlowLayout(spacing: 8) {
-            NavigationLink(value: MyRoute.physical) {
-                chip(physical.map { "피지컬 \($0.grade.displayName) \($0.score)" } ?? "피지컬 측정")
-            }
-            .accessibilityIdentifier("mypage.physical")
-            NavigationLink(value: store.bodyCompositions.isEmpty ? MyRoute.physical : .strength) {
-                chip(strength.map { "스트렝스 \($0.displayName)" } ?? "스트렝스")
-            }
-            .accessibilityIdentifier("mypage.strength")
-            NavigationLink(value: MyRoute.stickers) { chip("도감 \(progress.owned)") }
-                .accessibilityIdentifier("mypage.stickers")
-            // Sharing the totals is a place too, not a second icon next to settings.
-            if !store.sessions.isEmpty {
-                Button { sharing = true } label: { chip("기록 카드") }
-                    .accessibilityIdentifier("mypage.share")
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func chip(_ title: String) -> some View {
-        Text(title).font(.pg(size: 13, weight: .bold)).lineLimit(1)
-            .padding(.horizontal, 14).frame(height: 34)
-            .background(.primary.opacity(0.1), in: Capsule())
     }
 
     // MARK: Shelf

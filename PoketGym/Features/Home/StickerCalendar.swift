@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The month as a flat grid on the app's own surface: one square per day, the stickers earned that
+/// The month as a flat grid with no cell backing: one cell per day, the stickers earned that
 /// day piled in it, today outlined. A sticker "stuck" from the result screen lands on today with a bounce.
 struct StickerCalendar: View {
     @Environment(\.theme) private var theme
@@ -11,6 +11,8 @@ struct StickerCalendar: View {
     @State private var landing = false
 
     private let calendar = Calendar.current
+    /// Day cell width over height: below 1 makes the cells taller than wide.
+    fileprivate static let cellRatio: CGFloat = 0.68
 
     init(store: WorkoutStore, month: Date = .now, onSelect: @escaping (Date) -> Void) {
         self.store = store
@@ -43,7 +45,7 @@ struct StickerCalendar: View {
             Text(title).font(.pg(size: 24, weight: .black))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
-            Text("스티커 \(stickerCount)장").font(.pg(size: 12, weight: .bold)).muted()
+            streakLabel
             arrow("chevron.left", label: "이전 달") { shift(-1) }
             arrow("chevron.right", label: "다음 달") { shift(1) }
         }
@@ -62,8 +64,30 @@ struct StickerCalendar: View {
         .accessibilityLabel(label)
     }
 
-    private var stickerCount: Int {
-        gridDays().compactMap { $0 }.reduce(0) { $0 + store.stickers(on: $1).count }
+    /// Consecutive training days up to today (or up to yesterday while today is still open); the flame lights from 2 days.
+    private var streak: Int {
+        var day = calendar.startOfDay(for: .now)
+        if store.sessions(on: day).isEmpty { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
+        var count = 0
+        while !store.sessions(on: day).isEmpty, count < 3650 {
+            count += 1
+            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        return count
+    }
+
+    @ViewBuilder
+    private var streakLabel: some View {
+        let days = streak
+        if days > 0 {
+            HStack(spacing: 3) {
+                if days >= 2 { Image(systemName: "flame.fill").foregroundStyle(theme.accentColor) }
+                Text("\(days)일").monospacedDigit()
+            }
+            .font(.pg(size: 13, weight: .bold))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(days)일 연속 운동")
+        }
     }
 
     private var grid: some View {
@@ -81,7 +105,7 @@ struct StickerCalendar: View {
                         .accessibilityLabel(day.formatted(.ko.month().day()))
                         .accessibilityAddTraits(.isButton)
                 } else {
-                    Color.clear.aspectRatio(1, contentMode: .fit)
+                    Color.clear.aspectRatio(Self.cellRatio, contentMode: .fit)
                 }
             }
         }
@@ -124,13 +148,14 @@ private struct DayCell: View {
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
+            let h = proxy.size.height
             ZStack(alignment: .topLeading) {
                 // Stickers earned the same day overlap like a small pile; the day sheet shows them all.
                 let shown = Array(stickers.prefix(3))
                 let step = shown.count > 1 ? (w - 6) * 0.2 : 0
                 ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
                     Image(sticker.imageName).resizable().scaledToFit()
-                        .frame(width: w - 6 - step * CGFloat(shown.count - 1), height: w - 14)
+                        .frame(width: w - 6 - step * CGFloat(shown.count - 1), height: h - 14)
                         .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
                         .offset(x: 3 + step * CGFloat(index), y: 11 - CGFloat(index) * 2)
                 }
@@ -141,8 +166,7 @@ private struct DayCell: View {
                     .opacity(isFuture ? 0.4 : 1)
             }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .background(isFuture ? Color.clear : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .aspectRatio(StickerCalendar.cellRatio, contentMode: .fit)
         .overlay { if isToday { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.text, lineWidth: 2) } }
         .contentShape(Rectangle())
     }
