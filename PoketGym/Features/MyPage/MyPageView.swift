@@ -51,8 +51,8 @@ struct MyPageView: View {
                     .accessibilityIdentifier("mypage.settings")
             }) {
                 profileHeader
-                shelfTabs
-                shelfContent
+                stickerGrid
+                recordsSection
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MyRoute.self) { route in
@@ -103,7 +103,7 @@ struct MyPageView: View {
             ZStack(alignment: .topTrailing) {
                 trophy
                 VStack(alignment: .leading, spacing: 16) {
-                    stat("누적 무게", lifetime.value, lifetime.unit, size: 64)
+                    stat("누적 무게", lifetime.value, lifetime.unit, size: 40)
                     stat("이번 달", "\(thisMonth.count)", "회", size: 40)
                     stat("총 운동", "\(store.sessions.count)", "회", size: 40)
                 }
@@ -114,7 +114,6 @@ struct MyPageView: View {
                 physicalPill
                 strengthPill
             }
-            stickerBookRow
         }
     }
 
@@ -170,22 +169,6 @@ struct MyPageView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("mypage.strength")
-    }
-
-    /// The way into the sticker book, with the count that matters.
-    private var stickerBookRow: some View {
-        let progress = store.stickerBook.progress(owned: store.ownedStickerIDs)
-        return NavigationLink(value: MyRoute.stickers) {
-            HStack {
-                Text("스티커 \(progress.owned)").font(.pg(size: 15, weight: .bold))
-                Spacer()
-                Text("도감").font(.pg(size: 12, weight: .bold)).muted()
-                Image(systemName: "chevron.right").font(.pg(size: 12, weight: .bold)).muted()
-            }
-            .frame(minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mypage.stickers")
     }
 
     private func avatar(_ size: CGFloat) -> some View {
@@ -266,6 +249,14 @@ struct MyPageView: View {
                 }
             }
             moreLink("도감 전체 보기", value: .stickers, detail: "\(store.ownedStickerIDs.count) / \(store.stickerBook.progress(owned: store.ownedStickerIDs).total.formatted())")
+        }
+    }
+
+    /// Its own section under the stickers, so the days are not a tab of the sticker grid.
+    private var recordsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("기록").font(.pg(size: 15, weight: .bold))
+            dayGrid
         }
     }
 

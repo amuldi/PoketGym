@@ -22,6 +22,27 @@ final class PoketGymUITests: XCTestCase {
         }
     }
 
+    /// Pressing an exercise card and dragging it down puts it below the next one.
+    func testRoutineExerciseReorderByDrag() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PG_DEMO"] = "1"
+        app.launch()
+        tab(app, "routine")
+        let routine = app.buttons["routine.가슴과 삼두"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 5))
+        routine.tap()
+        // Each card has a trash button; their order on screen is the order of the exercises.
+        let trash = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'routine.removeExercise.'"))
+        XCTAssertTrue(trash.element(boundBy: 1).waitForExistence(timeout: 5))
+        let firstID = trash.element(boundBy: 0).identifier, secondID = trash.element(boundBy: 1).identifier
+        // Press the card away from its buttons (on the muscle figure) and drag it below the next card.
+        let start = trash.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 0.5))
+        let end = trash.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 2.5))
+        start.press(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertEqual(trash.element(boundBy: 0).identifier, secondID, "the next exercise moved up")
+        XCTAssertEqual(trash.element(boundBy: 1).identifier, firstID, "the dragged exercise moved down")
+    }
+
     func testWorkoutFlowFromStartToResult() {
         let app = XCUIApplication()
         app.launch()
@@ -42,8 +63,9 @@ final class PoketGymUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["workout.addExercise"].waitForExistence(timeout: 5))
         app.buttons["workout.addExercise"].tap()
-        app.searchFields.firstMatch.tap()
-        app.searchFields.firstMatch.typeText("barbell full squat")
+        let search = app.textFields["exercise.search"]
+        search.tap()
+        search.typeText("barbell full squat")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "바벨 스쿼트")).firstMatch.tap()
 
         // Weight and reps are set in the ruler sheet that opens from the row.

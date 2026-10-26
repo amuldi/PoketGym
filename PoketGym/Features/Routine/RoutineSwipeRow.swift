@@ -81,6 +81,8 @@ struct RoutineSwipeRow<Content: View>: View {
         // Only the side being revealed is visible and tappable.
         .opacity(visible(title) ? 1 : 0)
         .allowsHitTesting(visible(title))
+        // VoiceOver gets 고정 and 삭제 as actions on the row instead.
+        .accessibilityHidden(true)
     }
 
     private func visible(_ title: String) -> Bool { title == "삭제" ? offset < 0 : offset > 0 }

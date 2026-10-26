@@ -150,14 +150,15 @@ private struct DayCell: View {
             let w = proxy.size.width
             let h = proxy.size.height
             ZStack(alignment: .topLeading) {
-                // The heaviest sticker of the day; the realistic art is too detailed to pile, the day sheet shows them all.
-                let shown = Array(stickers.sorted { $0.kg > $1.kg }.prefix(1))
-                let step = shown.count > 1 ? (w - 6) * 0.2 : 0
+                // Stickers earned the same day sit right on top of each other, the heaviest in front, each
+                // tilted a little so the pile shows; the day sheet shows them all.
+                let shown = Array(stickers.sorted { $0.kg > $1.kg }.prefix(3))
                 ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
                     Image(sticker.imageName).resizable().scaledToFit()
-                        .frame(width: w - 6 - step * CGFloat(shown.count - 1), height: h - 14)
+                        .frame(width: w - 6, height: h - 14)
                         .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
-                        .offset(x: 3 + step * CGFloat(index), y: 11 - CGFloat(index) * 2)
+                        .shadow(color: .black.opacity(shown.count > 1 ? 0.35 : 0), radius: 1.5, y: 1)
+                        .offset(x: 3, y: 11)
                 }
                 Text("\(Calendar.current.component(.day, from: day))")
                     .font(.pg(size: 10, weight: .bold)).monospacedDigit()

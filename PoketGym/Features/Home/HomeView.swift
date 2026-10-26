@@ -223,13 +223,13 @@ private struct DaySessionCard: View {
         .onChange(of: editing) { _, isEditing in if !isEditing { store.setMemo(memo, for: session.id) } }
     }
 
-    /// The session sticker's comparison: "북극곰 1마리만큼".
+    /// The session sticker's comparison: "북극곰 1마리만큼 들었어요!".
     private var equalPhrase: String? {
         let ids = store.reviews[session.id]?.stickerIDs ?? []
         guard let sticker = ids.compactMap({ StickerCatalog.byID[$0] }).first(where: { StickerBook.band(forTier: StickerBook.tier(forKg: $0.kg)) == .session })
         else { return nil }
         let count = max(1, Int(session.volume / sticker.kg))
-        return "\(sticker.nameKo) \(count.formatted())\(sticker.counter)만큼"
+        return "\(sticker.nameKo) \(count.formatted())\(sticker.counter)만큼 들었어요!"
     }
 
     private var records: [NewRecord] {
