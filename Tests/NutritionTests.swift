@@ -15,7 +15,6 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(train.protein, 156)
         XCTAssertEqual(train.fat, 70)
         XCTAssertGreaterThan(train.carbs, rest.carbs)
-        XCTAssertEqual(train.creatine, 5)
     }
 
     func testCarbsNeverFallBelowFloor() {
@@ -35,18 +34,12 @@ final class NutritionTests: XCTestCase {
         XCTAssertTrue(status.hasMeals)
         XCTAssertTrue(status.proteinHit)   // 150 of 156 is at least 90%
         XCTAssertTrue(status.kcalHit)
-        XCTAssertFalse(status.creatine)
         XCTAssertTrue(store.status(on: day.addingTimeInterval(86_400), trained: true).isEmpty)
     }
 
-    func testCreatineStreakAndQuickFoods() {
+    func testQuickFoodsListRecentMealsFirst() {
         let store = NutritionStore(directory: nil, calendar: calendar)
         let today = Date(timeIntervalSince1970: 1_800_000_000)
-        for back in 0..<3 { store.setCreatine(true, on: today.addingTimeInterval(Double(-back) * 86_400)) }
-        store.setCreatine(true, on: today.addingTimeInterval(-5 * 86_400))
-        XCTAssertEqual(store.creatineStreak(now: today), 3)
-        store.setCreatine(false, on: today)
-        XCTAssertEqual(store.creatineStreak(now: today), 2)   // today still open
         store.add(Meal(date: today, slot: .snack, name: "내 샌드위치", macros: Macros(kcal: 400, protein: 20, carbs: 40, fat: 10)))
         XCTAssertEqual(store.quickFoods.first?.name, "내 샌드위치")
         XCTAssertEqual(store.quickFoods.count, 6)
@@ -59,11 +52,9 @@ final class NutritionTests: XCTestCase {
         first.profile = profile
         let meal = Meal(date: .now, slot: .breakfast, name: "오트밀", macros: Macros(kcal: 500, protein: 30, carbs: 60, fat: 10))
         first.add(meal)
-        first.setCreatine(true, on: .now)
         let second = NutritionStore(directory: dir, calendar: calendar)
         XCTAssertEqual(second.profile, profile)
         XCTAssertEqual(second.meals(on: .now).first?.name, "오트밀")
-        XCTAssertTrue(second.creatineTaken(on: .now))
     }
 
     func testPhotoIsSavedAndRemovedWithTheMeal() throws {

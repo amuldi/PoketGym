@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Analysis page for eating: one line on what is left today, the four bars, the week against the goal,
-/// protein days and creatine streak, and a tip or two worked out from today's training.
+/// protein days, and a tip or two worked out from today's training.
 struct NutritionPage: View {
     @Environment(\.theme) private var theme
     @Environment(NutritionStore.self) private var nutrition
@@ -19,7 +19,7 @@ struct NutritionPage: View {
                     Image(systemName: "fork.knife").font(.pg(size: 30)).muted()
                 }
             } else if nutrition.profile == nil {
-                PGEmptyCard(message: "몸과 운동 횟수로 하루 칼로리,\n단백질, 크레아틴을 계산해 드려요", action: ("목표 정하기", { settingUp = true })) {
+                PGEmptyCard(message: "몸과 운동 횟수로 하루 칼로리,\n단백질, 탄수화물, 지방을 계산해 드려요", action: ("목표 정하기", { settingUp = true })) {
                     Image(systemName: "fork.knife").font(.pg(size: 30)).muted()
                 }
                 .accessibilityIdentifier("nutrition.setup")
@@ -149,7 +149,7 @@ struct NutritionPage: View {
         let proteinDays = weekDays.filter { nutrition.status(on: $0.date, trained: !store.sessions(on: $0.date).isEmpty).proteinHit }.count
         return HStack(spacing: 12) {
             tile("단백질 달성", "\(proteinDays)", "/ 7일")
-            tile("크레아틴", "\(nutrition.creatineStreak())", "일 연속")
+            tile("기록한 날", "\(weekDays.filter { nutrition.status(on: $0.date, trained: false).hasMeals }.count)", "/ 7일")
         }
     }
 
@@ -175,9 +175,6 @@ struct NutritionPage: View {
         if left > 0, !nutrition.meals(on: .now).isEmpty {
             let grams = Int((Double(left) / 0.23 / 10).rounded(.up)) * 10
             items.append(("닭가슴살 약 \(grams)g이면 채워요", "단백질 \(left)g가 남았어요. 닭가슴살 100g에 단백질이 약 23g 들어 있어요.", MacroColor.fat))
-        }
-        if !nutrition.creatineTaken(on: .now) {
-            items.append(("오늘 크레아틴 \(t.creatine)g 아직이에요", "하루 3~5g을 꾸준히 먹는 게 중요해요. 시간은 상관없어요.", MacroColor.creatine))
         }
         return VStack(spacing: 10) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in

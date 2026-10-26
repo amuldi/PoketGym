@@ -1,20 +1,21 @@
 import Foundation
 import UserNotifications
 
-/// Local notifications for protein and creatine. Rescheduled whenever a meal or creatine check changes
+/// Local notification for the protein left. Rescheduled whenever a meal changes
 /// and whenever the app opens, so "단백질 58g 남음" always reflects what has been logged.
 enum NutritionReminder {
     private static let prefix = "nutrition.reminder."
     private static let daysAhead = 3
 
     static func defaultMinutes(_ key: String) -> Int {
-        key == NutritionSettings.creatineMinutesKey ? 9 * 60 : 20 * 60
+        20 * 60
     }
 
     @MainActor
     static func reschedule(nutrition: NutritionStore, store: WorkoutStore, now: Date = .now, calendar: Calendar = .current) {
         let defaults = UserDefaults.standard
         let center = UNUserNotificationCenter.current()
+        // "creatine" clears the reminders an earlier version may have left pending.
         center.removePendingNotificationRequests(withIdentifiers: ["protein", "creatine"].flatMap { kind in (0..<daysAhead).map { "\(prefix)\(kind).\($0)" } })
         guard defaults.object(forKey: NutritionSettings.enabledKey) as? Bool ?? true, nutrition.profile != nil else { return }
 
@@ -33,14 +34,6 @@ enum NutritionReminder {
                     body = "오늘 단백질 챙기셨나요? 식사를 기록해 보세요"
                 }
                 add(id: "\(prefix)protein.\(offset)", day: day, minutes: minutes, body: body, now: now, calendar: calendar)
-            }
-        }
-        if defaults.bool(forKey: NutritionSettings.creatineAlertKey) {
-            let minutes = defaults.object(forKey: NutritionSettings.creatineMinutesKey) as? Int ?? defaultMinutes(NutritionSettings.creatineMinutesKey)
-            for offset in 0..<daysAhead {
-                guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
-                if offset == 0, nutrition.creatineTaken(on: day) { continue }
-                add(id: "\(prefix)creatine.\(offset)", day: day, minutes: minutes, body: "크레아틴 먹을 시간이에요", now: now, calendar: calendar)
             }
         }
     }

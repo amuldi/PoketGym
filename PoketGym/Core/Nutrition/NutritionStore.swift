@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// Meals, creatine days and the nutrition profile. Small data, so one JSON file and one JPEG per
+/// Meals and the nutrition profile. Small data, so one JSON file and one JPEG per
 /// photo in Application Support; with no directory (tests, demo) everything stays in memory.
 @MainActor
 @Observable
@@ -9,8 +9,6 @@ final class NutritionStore {
     private struct Blob: Codable {
         var profile: NutritionProfile?
         var meals: [Meal] = []
-        /// Days the creatine was taken, as "yyyy-MM-dd".
-        var creatineDays: Set<String> = []
         var presets: [FoodPreset] = []
     }
 
@@ -110,37 +108,11 @@ final class NutritionStore {
         if blob.presets.count > 30 { blob.presets.removeFirst(blob.presets.count - 30) }
     }
 
-    // MARK: Creatine
-
-    func creatineTaken(on day: Date) -> Bool { blob.creatineDays.contains(key(day)) }
-
-    func setCreatine(_ taken: Bool, on day: Date) {
-        if taken { blob.creatineDays.insert(key(day)) } else { blob.creatineDays.remove(key(day)) }
-        save()
-    }
-
-    /// Consecutive days with creatine up to today (or up to yesterday while today is still open).
-    func creatineStreak(now: Date = .now) -> Int {
-        var day = calendar.startOfDay(for: now)
-        if !creatineTaken(on: day) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
-        var count = 0
-        while creatineTaken(on: day), count < 3650 {
-            count += 1
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-        }
-        return count
-    }
-
-    private func key(_ day: Date) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: day)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
     // MARK: Status
 
     func status(on day: Date, trained: Bool) -> NutritionDayStatus {
         let meals = meals(on: day)
-        var status = NutritionDayStatus(hasMeals: !meals.isEmpty, creatine: creatineTaken(on: day))
+        var status = NutritionDayStatus(hasMeals: !meals.isEmpty)
         if let targets = targets(trained: trained), !meals.isEmpty {
             let total = meals.reduce(Macros()) { $0 + $1.macros }
             status.proteinHit = Double(total.protein) >= Double(targets.protein) * 0.9

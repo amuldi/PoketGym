@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The day's eating in one card under Home's today row: calories, three macro bars, the creatine check
+/// The day's eating in one card under Home's today row: calories, three macro bars
 /// and the way to add a meal. Before the goal is set it is one line that opens the setup.
 struct NutritionHomeRow: View {
     @Environment(\.theme) private var theme
@@ -52,7 +52,6 @@ struct NutritionHomeRow: View {
                 bar("지방", total.fat, t.fat, MacroColor.fat)
             }
             HStack(spacing: 8) {
-                creatineChip(t.creatine)
                 Text(left > 0 ? "단백질 \(left)g 남음" : "단백질 목표 달성").font(.pg(size: 12, weight: .bold))
                     .padding(.horizontal, 10).frame(height: 28)
                     .background(.primary.opacity(0.12), in: Capsule())
@@ -78,29 +77,13 @@ struct NutritionHomeRow: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func creatineChip(_ grams: Int) -> some View {
-        let taken = nutrition.creatineTaken(on: .now)
-        return Button { nutrition.setCreatine(!taken, on: .now) } label: {
-            HStack(spacing: 4) {
-                if taken { Image(systemName: "checkmark").font(.pg(size: 11, weight: .black)) }
-                Text("크레아틴 \(grams)g").font(.pg(size: 12, weight: .bold))
-            }
-            .padding(.horizontal, 10).frame(height: 28)
-            .foregroundStyle(taken ? Color(hex: 0x10120A) : theme.text)
-            .background(taken ? MacroColor.creatine : Color.primary.opacity(0.12), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(taken ? "크레아틴 먹음" : "크레아틴 아직")
-        .accessibilityIdentifier("home.creatine")
-    }
-
     private var setupCard: some View {
         Button { settingUp = true } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("식단").font(.pg(size: 12, weight: .bold)).muted()
                     Text("하루 목표 정하기").font(.pg(size: 18, weight: .bold))
-                    Text("칼로리 · 단백질 · 크레아틴을 계산해요").font(.pg(size: 12)).muted()
+                    Text("칼로리와 단백질 · 탄수 · 지방을 계산해요").font(.pg(size: 12)).muted()
                 }
                 Spacer(minLength: 4)
                 PGChevron()

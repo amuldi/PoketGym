@@ -5,7 +5,6 @@ import UIKit
 enum MacroColor {
     static let protein = Color(hex: 0x6B86B8)
     static let fat = Color(hex: 0xE8452C)
-    static let creatine = Color(hex: 0xC9D86A)
 
     static func carbs(_ theme: Theme) -> Color { theme.cardBar }
 }
@@ -15,8 +14,6 @@ enum NutritionSettings {
     static let enabledKey = "nutritionEnabled"
     static let proteinAlertKey = "nutritionProteinAlert"
     static let proteinMinutesKey = "nutritionProteinMinutes"
-    static let creatineAlertKey = "nutritionCreatineAlert"
-    static let creatineMinutesKey = "nutritionCreatineMinutes"
 }
 
 extension Int {
