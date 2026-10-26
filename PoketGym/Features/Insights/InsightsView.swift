@@ -6,27 +6,20 @@ struct InsightsView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @Environment(AppNavigator.self) private var navigator
-    @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
 
-    /// The switcher's pages; the nutrition page goes away with the feature.
-    static func pages(nutrition: Bool) -> [(Page, String)] {
-        [(.today, "Today"), (.training, "Training"), (.body, "Body")] + (nutrition ? [(Page.nutrition, "Meal")] : [])
-    }
-
-    enum Page: Hashable { case today, training, body, nutrition }
+    enum Page: Hashable { case today, training, body }
 
     var body: some View {
         NavigationStack {
             // The page switcher stays under the small title once scrolled, so another page is one tap away.
             PGScreen(title: "INSIGHT", pinned: {
-                PGSegment(options: Self.pages(nutrition: nutritionEnabled), selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
+                PGSegment(options: [(.today, "Today"), (.training, "Training"), (.body, "Body")], selection: Binding(get: { navigator.insightPage }, set: { navigator.insightPage = $0 }))
                     .accessibilityIdentifier("insight.segment")
             }) {
                 switch navigator.insightPage {
                 case .today: TodayPage(store: store)
                 case .training: TrainingPage(store: store)
                 case .body: BodyPage(store: store)
-                case .nutrition: NutritionPage(store: store)
                 }
                 Text("추정치이며 의학적 조언이 아닙니다").font(.pg(size: 11)).muted()
                     .frame(maxWidth: .infinity).padding(.top, 4)

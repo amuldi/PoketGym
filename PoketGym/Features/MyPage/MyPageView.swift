@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MyRoute: Hashable {
-    case settings, library, physical, strength, stickers, nutrition
+    case settings, library, physical, strength, stickers
     case collection(String)
 }
 
@@ -9,8 +9,6 @@ struct MyPageView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @Environment(AppNavigator.self) private var navigator
-    @Environment(NutritionStore.self) private var nutrition
-    @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
 
     /// `PG_PUSH=settings,stickers,collection:predators` opens those screens on launch (design review).
     static func initialPath() -> [MyRoute] {
@@ -25,7 +23,6 @@ struct MyPageView: View {
             case "physical": return .physical
             case "strength": return .strength
             case "stickers": return .stickers
-            case "nutrition": return .nutrition
             default: return nil
             }
         }
@@ -64,7 +61,6 @@ struct MyPageView: View {
                 case .physical: PhysicalLevelView(store: store)
                 case .strength: StrengthLevelView(store: store)
                 case .stickers: StickerBookView(store: store)
-                case .nutrition: NutritionSetupView(store: store, nutrition: nutrition)
                 case .collection(let id):
                     if let collection = StickerCollections.all.first(where: { $0.id == id }) {
                         CollectionDetailView(collection: collection, store: store)
@@ -116,7 +112,6 @@ struct MyPageView: View {
                 physicalPill
                 strengthPill
             }
-            nutritionPill
         }
     }
 
@@ -146,21 +141,6 @@ struct MyPageView: View {
         }
         .padding(.leading, 8).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
         .background(.primary.opacity(0.1), in: Capsule())
-    }
-
-    /// The day's calorie and protein goal, or the way to set it; opens the nutrition goal screen.
-    @ViewBuilder
-    private var nutritionPill: some View {
-        if nutritionEnabled {
-            let goal = nutrition.targets(trained: true)
-            NavigationLink(value: MyRoute.nutrition) {
-                levelPill(goal.map { "식단 \($0.kcal.kcalText)kcal · 단백질 \($0.protein)g" } ?? "식단 목표 정하기") {
-                    Image(systemName: "fork.knife").font(.pg(size: 17, weight: .bold)).frame(width: 40, height: 40)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("mypage.nutrition")
-        }
     }
 
     private var physicalPill: some View {

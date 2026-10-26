@@ -1,6 +1,5 @@
 #if DEBUG
 import Foundation
-import UIKit
 
 /// Filled-in sample history for screenshots and design review. Enabled with the `PG_DEMO=1`
 /// environment variable; never touches the on-disk store.
@@ -48,46 +47,6 @@ enum DemoData {
         }))
         if ProcessInfo.processInfo.environment["PG_PLAN"] == "rotation" {
             store.setPlanMode(.rotation, now: calendar.date(byAdding: .day, value: -5, to: now) ?? now)
-        }
-        return store
-    }
-}
-
-extension DemoData {
-    /// A profile and about two weeks of meals (with drawn plate photos), for screenshots.
-    @MainActor
-    static func nutrition(now: Date = .now, calendar: Calendar = .current) -> NutritionStore {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PGDemoNutrition-\(UUID().uuidString)")
-        let store = NutritionStore(directory: dir, calendar: calendar)
-        store.profile = NutritionProfile(sex: .male, age: 28, heightCm: 178, weightKg: 78, activity: .moderate, goal: .bulk)
-        var rng = SeededGenerator(seed: 5)
-        let menu: [(MealSlot, String, Macros, UIColor)] = [
-            (.breakfast, "오트밀 + 계란 3개", Macros(kcal: 560, protein: 32, carbs: 62, fat: 20), UIColor(red: 0.85, green: 0.7, blue: 0.4, alpha: 1)),
-            (.lunch, "닭가슴살 덮밥", Macros(kcal: 780, protein: 43, carbs: 98, fat: 20), UIColor(red: 0.75, green: 0.45, blue: 0.25, alpha: 1)),
-            (.snack, "프로틴 쉐이크 + 바나나", Macros(kcal: 280, protein: 23, carbs: 30, fat: 5), UIColor(red: 0.9, green: 0.8, blue: 0.3, alpha: 1)),
-            (.dinner, "스테이크 + 샐러드", Macros(kcal: 760, protein: 52, carbs: 40, fat: 38), UIColor(red: 0.55, green: 0.3, blue: 0.2, alpha: 1)),
-            (.dinner, "연어 포케", Macros(kcal: 640, protein: 40, carbs: 70, fat: 20), UIColor(red: 0.95, green: 0.55, blue: 0.4, alpha: 1)),
-        ]
-        func plate(_ color: UIColor) -> UIImage {
-            UIGraphicsImageRenderer(size: CGSize(width: 480, height: 480)).image { ctx in
-                UIColor(red: 0.2, green: 0.15, blue: 0.11, alpha: 1).setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 480, height: 480))
-                UIColor(white: 0.93, alpha: 1).setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 40, y: 40, width: 400, height: 400))
-                color.setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 120, y: 130, width: 190, height: 170))
-                UIColor(red: 0.45, green: 0.65, blue: 0.3, alpha: 1).setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 250, y: 220, width: 120, height: 110))
-                UIColor(red: 0.85, green: 0.3, blue: 0.2, alpha: 1).setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 190, y: 90, width: 70, height: 70))
-            }
-        }
-        for daysAgo in stride(from: 14, through: 0, by: -1) {
-            guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: now) else { continue }
-            if daysAgo != 0 && Int.random(in: 0..<10, using: &rng) == 0 { continue }
-            let count = daysAgo == 0 ? 3 : Int.random(in: 2...4, using: &rng)
-            for i in 0..<count {
-                let item = daysAgo == 0 ? menu[i] : menu[(i + Int.random(in: 0...1, using: &rng) * 3) % menu.count]
-                let hour = [8, 12, 16, 19][min(i, 3)]
-                let when = calendar.date(bySettingHour: hour, minute: 10, second: 0, of: day) ?? day
-                let withPhoto = i == count - 1 || Int.random(in: 0..<3, using: &rng) == 0
-                store.add(Meal(date: when, slot: item.0, name: item.1, macros: item.2, photoFile: withPhoto ? store.savePhoto(plate(item.3)) : nil))
-            }
         }
         return store
     }
