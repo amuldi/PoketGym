@@ -43,6 +43,15 @@ final class NutritionStore {
         set { blob.profile = newValue; save() }
     }
 
+    /// Keeps sex, height and weight in step with the latest body measurement (Health app, scale or manual
+    /// entry), so the goals follow the body without a second place to type them.
+    func syncBody(from body: BodyComposition?) {
+        guard var p = blob.profile, let body, p.sex != body.sex || p.heightCm != body.heightCm || p.weightKg != body.weightKg else { return }
+        p.sex = body.sex; p.heightCm = body.heightCm; p.weightKg = body.weightKg
+        blob.profile = p
+        save()
+    }
+
     /// The day's goals; nil until the profile is set.
     func targets(trained: Bool) -> NutritionTargets? {
         profile.map { NutritionCalculator.targets(for: $0, trained: trained) }

@@ -211,14 +211,6 @@ struct RoutineItemsEditor: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(exercise?.displayName ?? "종목") 빼기")
                         .accessibilityIdentifier("routine.removeExercise.\(item.id)")
-                        if item.weightKg == nil {
-                            Button { items[index].weightKg = lastTopSet(item) ?? WeightUnit.current.kg(from: WeightUnit.current.barWeight) } label: {
-                                Image(systemName: "scalemass").font(.pg(size: 15, weight: .bold))
-                                    .frame(width: 44, height: 36).contentShape(Rectangle())
-                            }
-                            .accessibilityLabel("목표 무게 정하기")
-                            .buttonStyle(.plain)
-                        }
                     }
                     .sensoryFeedback(.impact(weight: .light), trigger: items.count)
                 }

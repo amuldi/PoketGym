@@ -140,6 +140,8 @@ struct RootTabView: View {
             ShareStudioView(content: ShareContent(session: session, store: workoutStore), store: workoutStore)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .task { nutrition.syncBody(from: workoutStore.bodyCompositions.first) }
+        .onChange(of: workoutStore.bodyCompositions.first) { _, body in nutrition.syncBody(from: body) }
         .onChange(of: nutrition.version) { _, _ in NutritionReminder.reschedule(nutrition: nutrition, store: workoutStore) }
         .onChange(of: scenePhase) { _, phase in if phase == .active { NutritionReminder.reschedule(nutrition: nutrition, store: workoutStore) } }
         #if DEBUG
