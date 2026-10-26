@@ -24,8 +24,4 @@ final class AppNavigator {
         tab = .insight
     }
 
-    func showMyPage(_ route: MyRoute) {
-        myPath = [route]
-        tab = .mypage
-    }
 }

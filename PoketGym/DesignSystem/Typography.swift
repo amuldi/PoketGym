@@ -51,7 +51,6 @@ enum PGMetric {
     static let tabBarClearance: CGFloat = 100
     static let cardRadius: CGFloat = 24
     static let tileRadius: CGFloat = 16
-    static let sheetRadius: CGFloat = 32
 }
 
 extension FormatStyle where Self == Date.FormatStyle {

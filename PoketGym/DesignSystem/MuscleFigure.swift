@@ -92,14 +92,6 @@ struct MuscleFigure: View {
 }
 
 extension Exercise {
-    /// The side(s) of the body that show this exercise's muscles: a triceps pushdown is seen from the back.
-    var figureSides: [MuscleFigure.Side] {
-        MuscleFigure.sides(showing: contributions.map(\.muscle))
-    }
-
-    /// One side for list thumbnails: the side where this exercise works hardest.
-    var thumbnailSide: [MuscleFigure.Side] { MuscleFigure.mainSide(thumbnailLevels) }
-
     /// Muscles this exercise works as intensities, for thumbnails: strongest contribution is high.
     var thumbnailLevels: [Muscle: MuscleIntensity] {
         let top = contributions.map(\.weight).max() ?? 0

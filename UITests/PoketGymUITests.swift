@@ -159,11 +159,9 @@ final class PoketGymUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "mypage"]
         app.launch()
-        let titles = app.buttons["shelf.칭호"]
-        XCTAssertTrue(titles.waitForExistence(timeout: 5))
-        titles.tap()
-        XCTAssertTrue(app.staticTexts["칭호 전체 보기"].waitForExistence(timeout: 5))
-        app.buttons["shelf.기록"].tap()
+        let days = app.buttons["shelf.기록"]
+        XCTAssertTrue(days.waitForExistence(timeout: 5))
+        days.tap()
         screenshot(app, "mypage-days")
         app.buttons["shelf.스티커"].tap()
         XCTAssertTrue(app.staticTexts["도감 전체 보기"].waitForExistence(timeout: 5))

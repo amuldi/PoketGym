@@ -2,37 +2,6 @@ import SwiftUI
 
 // The wave set: progress fills like water. Every piece stops moving when Reduce Motion is on.
 
-/// Water surface filling a rect from the bottom up to `level` (0...1). The surface is a sine wave
-/// whose phase moves over time and whose baseline tilts by `tilt` (radians, from device gravity).
-struct WaveShape: Shape {
-    var level: Double
-    var phase: Double
-    var amplitude: CGFloat = 4
-    var wavelength: CGFloat = 60
-    var tilt: Double = 0
-
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(level, phase) }
-        set { level = newValue.first; phase = newValue.second }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let base = rect.maxY - rect.height * min(max(level, 0), 1)
-        let slope = CGFloat(tan(tilt))
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        var x = rect.minX
-        while x <= rect.maxX + 1 {
-            let y = base + sin((x / wavelength) * 2 * .pi + phase) * amplitude + (x - rect.midX) * slope
-            path.addLine(to: CGPoint(x: x, y: y))
-            x += 2
-        }
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// Progress bar as a tube of water: the filled part's front edge ripples. Drop-in for `PGBar`.
 struct WaveTube: View {
     @Environment(\.theme) private var theme

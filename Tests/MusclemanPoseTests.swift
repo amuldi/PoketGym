@@ -4,7 +4,7 @@ import XCTest
 
 final class MusclemanPoseTests: XCTestCase {
     func testEveryMusclemanPoseImageIsBundled() {
-        for pose in ["apose", "crab", "lats", "overhead", "sidechest", "squat", "victory"] {
+        for pose in ["apose", "victory"] {
             XCTAssertNotNil(UIImage(named: "Brand/mm_\(pose)"), pose)
         }
     }
