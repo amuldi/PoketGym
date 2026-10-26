@@ -50,7 +50,7 @@ final class DesignSystemTests: XCTestCase {
     }
 
     func testBundledBrandArtExists() {
-        for name in ["logo", "silhouette", "pose_front", "pose_side", "pose_back"] {
+        for name in ["logo", "mm_apose", "mm_victory"] {
             XCTAssertNotNil(UIImage(named: "Brand/\(name)"), name)
         }
     }
