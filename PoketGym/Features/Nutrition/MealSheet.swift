@@ -50,7 +50,6 @@ struct MealSheet: View {
                     Text(day.formatted(.ko.month().day().weekday(.wide))).font(.pg(size: 13)).muted().padding(.top, -10)
                     PGSegment(options: MealSlot.allCases.map { ($0, $0.displayName) }, selection: $slot)
                     quickFoods
-                    creatineChip
                     fields
                     photoRow
                     Button(action: save) {
@@ -111,24 +110,6 @@ struct MealSheet: View {
                 }
             }
         }
-    }
-
-    /// Creatine is a check, not a food: it saves on tap.
-    private var creatineChip: some View {
-        let taken = nutrition.creatineTaken(on: day)
-        let goal = nutrition.profile.map { NutritionCalculator.targets(for: $0, trained: true).creatine } ?? 5
-        return Button { nutrition.setCreatine(!taken, on: day) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: taken ? "checkmark.square.fill" : "square").font(.pg(size: 20))
-                    .foregroundStyle(taken ? MacroColor.creatine : theme.text.opacity(0.5))
-                Text("크레아틴 \(goal)g").font(.pg(size: 14, weight: .bold))
-                Spacer()
-                Text(taken ? "먹었어요" : "체크만 해요").font(.pg(size: 12)).muted()
-            }
-            .padding(12).background(.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("meal.creatine")
     }
 
     private var fields: some View {

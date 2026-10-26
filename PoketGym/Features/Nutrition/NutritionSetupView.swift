@@ -46,7 +46,7 @@ struct NutritionSetupView: View {
                             .frame(minHeight: 44).pgCard(padding: 12)
                             .accessibilityIdentifier("nutrition.enabled")
                     }
-                    Text("목표는 일반적인 공식(Mifflin-St Jeor)으로 계산한 추정치이며 의학적 조언이 아닙니다. 신장 질환이 있다면 크레아틴 복용 전에 전문가와 상담하세요.")
+                    Text("목표는 일반적인 공식(Mifflin-St Jeor)으로 계산한 추정치이며 의학적 조언이 아닙니다. 건강 상태에 따라 필요한 양은 다를 수 있어요.")
                         .font(.pg(size: 11)).muted()
                 }
                 .padding(PGMetric.screenPadding)
@@ -134,7 +134,6 @@ struct NutritionSetupView: View {
             PGNumber(value: t.kcal.kcalText, unit: "kcal", size: 26)
             Text("단백질 \(t.protein)g").font(.pg(size: 12, weight: .bold))
             Text("탄수 \(t.carbs)g · 지방 \(t.fat)g").font(.pg(size: 12)).muted()
-            Text("크레아틴 \(t.creatine)g").font(.pg(size: 12)).muted()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -88,7 +88,6 @@ extension DemoData {
                 let withPhoto = i == count - 1 || Int.random(in: 0..<3, using: &rng) == 0
                 store.add(Meal(date: when, slot: item.0, name: item.1, macros: item.2, photoFile: withPhoto ? store.savePhoto(plate(item.3)) : nil))
             }
-            if daysAgo == 0 || Int.random(in: 0..<6, using: &rng) != 0 { store.setCreatine(true, on: day) }
         }
         return store
     }

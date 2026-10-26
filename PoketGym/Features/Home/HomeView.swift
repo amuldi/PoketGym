@@ -161,7 +161,7 @@ struct DayDetailSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    /// The day's meals with their photos, the totals and the creatine check; the dashed card adds one.
+    /// The day's meals with their photos, and the totals; the dashed card adds one.
     private var nutritionSection: some View {
         let meals = nutrition.meals(on: day)
         let total = nutrition.totals(on: day)
@@ -207,20 +207,6 @@ struct DayDetailSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
             }
             .buttonStyle(.plain).accessibilityIdentifier("day.addMeal")
-            let taken = nutrition.creatineTaken(on: day)
-            Button { nutrition.setCreatine(!taken, on: day) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: taken ? "checkmark.square.fill" : "square").font(.pg(size: 20))
-                        .foregroundStyle(taken ? MacroColor.creatine : theme.text.opacity(0.5))
-                    Text(taken ? "크레아틴 먹었어요" : "크레아틴 아직이에요").font(.pg(size: 14, weight: .bold))
-                    Spacer()
-                    if taken, nutrition.creatineStreak() > 1, Calendar.current.isDateInToday(day) {
-                        Text("\(nutrition.creatineStreak())일 연속").font(.pg(size: 12)).muted()
-                    }
-                }
-                .padding(12).background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .buttonStyle(.plain)
         }
     }
 

@@ -67,7 +67,7 @@ struct StickerCalendar: View {
                 Text("사진 · 빨간 점은 단백질 부족").font(.pg(size: 11)).muted()
             } else {
                 HStack(spacing: 8) {
-                    ForEach([("단백질", MacroColor.protein), ("칼로리", theme.text), ("크레아틴", MacroColor.creatine)], id: \.0) { item in
+                    ForEach([("단백질", MacroColor.protein), ("칼로리", theme.text)], id: \.0) { item in
                         HStack(spacing: 3) { Circle().fill(item.1).frame(width: 6, height: 6); Text(item.0) }
                     }
                 }
@@ -232,12 +232,11 @@ private struct DayCell: View {
         .contentShape(Rectangle())
     }
 
-    /// Protein, calories and creatine: lit when the day's goal was met.
+    /// Protein and calories: lit when the day's goal was met.
     private func dots(_ s: NutritionDayStatus) -> some View {
         HStack(spacing: 2) {
             dot(s.proteinHit, MacroColor.protein)
             dot(s.kcalHit, theme.text)
-            dot(s.creatine, MacroColor.creatine)
         }
         .padding(.bottom, 1)
     }

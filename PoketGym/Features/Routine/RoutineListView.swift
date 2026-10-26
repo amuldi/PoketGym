@@ -140,7 +140,7 @@ private struct CardFramesKey: PreferenceKey {
 }
 
 /// Exercises of a routine, one card each: the muscles it works, its name, and sets and reps with a
-/// small stepper. The add button sits on top; order is changed by pressing a card and dragging it up or down.
+/// small stepper. The add button sits on top; order is changed by pressing a card (or its arrows) and dragging it up or down, and a swipe to the left reveals the trash.
 /// Used by the detail and the new-routine screens.
 struct RoutineItemsEditor: View {
     @Environment(\.theme) private var theme
@@ -168,7 +168,9 @@ struct RoutineItemsEditor: View {
                 // The frame is read from this wrapper, outside the card's own offset, so it is where the
                 // card sits in the list and not where the finger has carried it.
                 VStack(spacing: 0) {
-                    card(index, item)
+                    SwipeDeleteRow(suspended: draggingID != nil, onDelete: { items.removeAll { $0.id == item.id } }) {
+                        card(index, item)
+                    }
                         .accessibilityAction(named: "위로 이동") { move(index, by: -1) }
                         .accessibilityAction(named: "아래로 이동") { move(index, by: 1) }
                         // Press and hold lifts the card; drag it up or down and the others make room.
@@ -203,16 +205,12 @@ struct RoutineItemsEditor: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? item.exerciseID).font(.pg(size: 15, weight: .bold)).lineLimit(2)
                     if let exercise { Text(exercise.muscleSummary).font(.pg(size: 12)).lineLimit(1).muted() }
-                    HStack(spacing: 6) {
-                        Button { items.remove(at: index) } label: {
-                            Image(systemName: "trash").font(.pg(size: 15, weight: .bold)).foregroundStyle(.red)
-                                .frame(width: 44, height: 36).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(exercise?.displayName ?? "종목") 빼기")
-                        .accessibilityIdentifier("routine.removeExercise.\(item.id)")
-                    }
-                    .sensoryFeedback(.impact(weight: .light), trigger: items.count)
+                    // Press and drag this to move the exercise up or down.
+                    Image(systemName: "arrow.up.arrow.down").font(.pg(size: 15, weight: .bold)).opacity(0.55)
+                        .frame(width: 44, height: 36, alignment: .leading).contentShape(Rectangle())
+                        .highPriorityGesture(reorderGesture(item.id, hold: 0.12))
+                        .accessibilityLabel("순서 바꾸기")
+                        .accessibilityIdentifier("routine.reorder.\(item.id)")
                 }
                 Spacer(minLength: 4)
                 VStack(spacing: 4) {
@@ -252,8 +250,8 @@ struct RoutineItemsEditor: View {
         .accessibilityLabel(label)
     }
 
-    private func reorderGesture(_ id: String) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.3)
+    private func reorderGesture(_ id: String, hold: Double = 0.3) -> some Gesture {
+        LongPressGesture(minimumDuration: hold)
             .sequenced(before: DragGesture(coordinateSpace: .named("routineItems")))
             .onChanged { value in
                 guard case .second(true, let drag) = value else { return }

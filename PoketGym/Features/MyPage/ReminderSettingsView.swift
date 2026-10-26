@@ -13,8 +13,6 @@ struct ReminderSettingsView: View {
     @AppStorage(NutritionSettings.enabledKey) private var nutritionEnabled = true
     @AppStorage(NutritionSettings.proteinAlertKey) private var proteinAlert = false
     @AppStorage(NutritionSettings.proteinMinutesKey) private var proteinMinutes = 20 * 60
-    @AppStorage(NutritionSettings.creatineAlertKey) private var creatineAlert = false
-    @AppStorage(NutritionSettings.creatineMinutesKey) private var creatineMinutes = 9 * 60
     @State private var denied = false
 
     private var time: Binding<Date> {
@@ -79,12 +77,10 @@ struct ReminderSettingsView: View {
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
     }
 
-    /// Protein (what is left, at the chosen time) and creatine (once a day, skipped once taken).
+    /// Protein left today, at the chosen time.
     private var nutritionAlerts: some View {
         VStack(spacing: 0) {
             nutritionToggle("단백질 알림", "남은 단백질을 알려줘요", $proteinAlert, $proteinMinutes, id: "reminder.protein")
-            Divider().overlay(.primary.opacity(0.12))
-            nutritionToggle("크레아틴 알림", "먹었다고 체크하면 그날은 쉬어요", $creatineAlert, $creatineMinutes, id: "reminder.creatine")
         }
         .pgCard(padding: 12)
     }

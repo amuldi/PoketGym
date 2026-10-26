@@ -66,7 +66,6 @@ struct NutritionTargets: Equatable, Sendable {
     let protein: Int
     let carbs: Int
     let fat: Int
-    let creatine: Int
 }
 
 /// Mifflin-St Jeor basal rate, an activity factor and the goal's adjustment. Protein per kg of body
@@ -86,7 +85,7 @@ enum NutritionCalculator {
         let protein = (p.weightKg * p.goal.proteinPerKg).rounded()
         let fat = (p.weightKg * fatPerKg).rounded()
         let carbs = max(((kcal - protein * 4 - fat * 9) / 4).rounded(), minCarbs)
-        return NutritionTargets(kcal: Int(kcal), protein: Int(protein), carbs: Int(carbs), fat: Int(fat), creatine: 5)
+        return NutritionTargets(kcal: Int(kcal), protein: Int(protein), carbs: Int(carbs), fat: Int(fat))
     }
 }
 
@@ -158,7 +157,6 @@ struct NutritionDayStatus: Equatable, Sendable {
     var hasMeals = false
     var proteinHit = false
     var kcalHit = false
-    var creatine = false
 
-    var isEmpty: Bool { !hasMeals && !creatine }
+    var isEmpty: Bool { !hasMeals }
 }

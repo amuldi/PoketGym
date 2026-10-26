@@ -71,7 +71,7 @@ iPhone(iOS 17 이상) 웨이트 트레이닝 기록 앱입니다. SwiftUI, 세�
 - 이미지 원본과 생성물: `PoketGym_Asset/` (앱에 들어가지 않는 작업용 파일)
 
 ## 식단 (Core/Nutrition, Features/Nutrition)
-- `NutritionStore`: 식사·크레아틴·프로필을 `Application Support/Nutrition/nutrition.json`에, 식사 사진을 `MealPhotos/*.jpg`에 저장 (SwiftData 미사용).
-- `NutritionCalculator`: Mifflin-St Jeor + 활동계수 + 목표(감량/유지/벌크). 단백질 kg당 1.8~2.2g, 지방 0.9g, 나머지 탄수. 쉬는 날은 200kcal 낮춤. 크레아틴 5g은 체크만.
-- 화면: 홈 한 줄, `MealSheet`(칩 + 직접 입력 + 사진), 분석 탭 `Meal` 페이지(`NutritionPage`), 달력 스티커/식단 모드, 날짜 시트 식단 섹션, 마이 탭 목표 칩과 `NutritionSetupView`, 알림 설정의 단백질/크레아틴 알림(`NutritionReminder`, 로컬 알림).
+- `NutritionStore`: 식사·프로필을 `Application Support/Nutrition/nutrition.json`에, 식사 사진을 `MealPhotos/*.jpg`에 저장 (SwiftData 미사용).
+- `NutritionCalculator`: Mifflin-St Jeor + 활동계수 + 목표(감량/유지/벌크). 단백질 kg당 1.8~2.2g, 지방 0.9g, 나머지 탄수. 쉬는 날은 200kcal 낮춤.
+- 화면: 홈 한 줄, `MealSheet`(칩 + 직접 입력 + 사진), 분석 탭 `Meal` 페이지(`NutritionPage`), 달력 스티커/식단 모드, 날짜 시트 식단 섹션, 마이 탭 목표 칩과 `NutritionSetupView`, 알림 설정의 단백질 알림(`NutritionReminder`, 로컬 알림).
 - 설정에서 "식단 기능 사용"을 끄면 모든 식단 UI가 사라진다. 백업 파일에는 아직 식단이 포함되지 않는다.
