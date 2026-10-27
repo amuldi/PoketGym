@@ -376,7 +376,7 @@ struct RoutineDetailView: View {
             Button("삭제", role: .destructive) { store.deleteRoutine(id: routine.id); dismiss() }
         }
         .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(routine.exerciseIDs)) { exercise in
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(routine.exerciseIDs), store: store) { exercise in
                 try? store.updateRoutine(id: routine.id, items: current.items + [RoutineItem(exerciseID: exercise.id)])
             }
             .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
@@ -442,7 +442,7 @@ struct NewRoutineView: View {
         }
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(items.map(\.exerciseID))) { items.append(RoutineItem(exerciseID: $0.id)) }
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(items.map(\.exerciseID)), store: store) { items.append(RoutineItem(exerciseID: $0.id)) }
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
     }

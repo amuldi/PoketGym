@@ -13,6 +13,8 @@ struct AppBackup: Codable, Sendable {
     var bodyCompositions: [BodyComposition]
     /// Plan and settings. Added later in version 1; older files decode it as nil.
     var preferences: BackupPreferences?
+    /// Exercises the user made; sets refer to them by id. Added later, nil in older files.
+    var customExercises: [Exercise]?
 
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
@@ -79,7 +81,7 @@ extension WorkoutStore {
     func makeBackup(now: Date = .now, defaults: UserDefaults = .standard) -> AppBackup {
         AppBackup(createdAt: now, sessions: sessions, routines: routines,
                   reviews: Array(reviews.values).sorted { $0.date < $1.date }, bodyCompositions: bodyCompositions,
-                  preferences: currentPreferences(defaults: defaults))
+                  preferences: currentPreferences(defaults: defaults), customExercises: customExercises)
     }
 
     func currentPreferences(defaults: UserDefaults = .standard) -> BackupPreferences {
@@ -131,6 +133,9 @@ extension WorkoutStore {
     @discardableResult
     func restore(_ backup: AppBackup) -> RestoreSummary {
         var summary = RestoreSummary()
+        let customBefore = customExercises.count
+        for exercise in backup.customExercises ?? [] where exercise.id.hasPrefix(CustomExercises.idPrefix) { register(exercise) }
+        if customExercises.count != customBefore { CustomExercises.save(customExercises) }
         let known = Set(exercises.map(\.id))
         let sessionIDs = Set(sessions.map(\.id))
         for session in backup.sessions where !sessionIDs.contains(session.id) {

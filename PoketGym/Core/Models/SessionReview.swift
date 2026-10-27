@@ -65,7 +65,7 @@ struct ConditionSurvey: Hashable, Codable, Sendable {
 /// Per-session extras recorded after a workout: the check-in (nil if skipped) and stickers earned.
 struct SessionReview: Identifiable, Hashable, Codable, Sendable {
     let sessionID: UUID
-    let date: Date
+    var date: Date
     var survey: ConditionSurvey?
     var stickerIDs: [String]
     /// One-line diary note written on the calendar day sheet.

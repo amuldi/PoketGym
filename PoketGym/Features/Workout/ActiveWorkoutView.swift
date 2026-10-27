@@ -102,7 +102,7 @@ struct ActiveWorkoutView: View {
         }
         #endif
         .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(store.activeWorkout?.exerciseIDs ?? [])) { exercise in
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(store.activeWorkout?.exerciseIDs ?? []), store: store) { exercise in
                 try? store.addExercise(exercise.id)
                 selected = exercise.id
             }

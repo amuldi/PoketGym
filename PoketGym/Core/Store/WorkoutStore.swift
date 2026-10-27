@@ -10,6 +10,10 @@ enum WorkoutLogError: Error, Equatable {
     case emptyRoutineName
     case emptyRoutine
     case implausibleBodyComposition
+    case emptyExerciseName
+    case duplicateExerciseName
+    case emptyWorkout
+    case futureWorkout
 }
 
 /// Result of finishing a workout, shown in the post-workout flow.
@@ -64,8 +68,8 @@ final class WorkoutStore {
     let stickerBook: StickerBook
     /// The workout screen's unsaved state (planned rows, rest timer), kept across collapsing and relaunching.
     let draft: WorkoutDraft
-    let exercises: [Exercise]
-    private let exercisesByID: [String: Exercise]
+    private(set) var exercises: [Exercise]
+    private var exercisesByID: [String: Exercise]
     @ObservationIgnored private let repository: (any WorkoutRepository)?
     /// Last repository failure, if any (nil after the next successful save).
     private(set) var persistenceError: Error?
@@ -146,6 +150,31 @@ final class WorkoutStore {
     }
 
     func exercise(id: String) -> Exercise? { exercisesByID[id] }
+
+    /// Adds an exercise the library does not have. It counts fully toward its one main muscle.
+    @discardableResult
+    func addCustomExercise(name: String, muscle: Muscle, equipment: String?) throws -> Exercise {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw WorkoutLogError.emptyExerciseName }
+        guard !exercises.contains(where: { $0.displayName == trimmed }) else { throw WorkoutLogError.duplicateExerciseName }
+        let gear = equipment.flatMap { $0.isEmpty ? nil : $0 }
+        let exercise = Exercise(id: CustomExercises.idPrefix + UUID().uuidString.prefix(8).lowercased(), name: trimmed,
+                                contributions: [MuscleContribution(muscle, 1)], isBodyweight: gear == "body weight",
+                                category: CustomExercises.category(for: muscle), equipment: gear)
+        register(exercise)
+        if repository != nil { CustomExercises.save(exercises.filter { $0.id.hasPrefix(CustomExercises.idPrefix) }) }
+        return exercise
+    }
+
+    /// Makes an exercise known here and to the analyses (a new one, or one from a backup).
+    func register(_ exercise: Exercise) {
+        guard exercisesByID[exercise.id] == nil else { return }
+        exercises.append(exercise)
+        exercisesByID[exercise.id] = exercise
+        ExerciseLibrary.register(exercise)
+    }
+
+    var customExercises: [Exercise] { exercises.filter { $0.id.hasPrefix(CustomExercises.idPrefix) } }
 
     // MARK: - Logging
 
@@ -247,6 +276,44 @@ final class WorkoutStore {
         activeWorkout = nil
         draft.reset()
         saveActiveWorkout()
+    }
+
+    /// Saves corrections to a finished workout: its time and sets. Stickers stay as they were earned.
+    func updateSession(_ session: WorkoutSession, now: Date = .now) throws {
+        guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        try validate(session, now: now)
+        sessions[index] = session
+        sessions.sort { $0.date > $1.date }
+        persist { try $0.saveCompletedSession(session) }
+        if var review = reviews[session.id], review.date != session.date {
+            review.date = session.date
+            reviews[session.id] = review
+            persist { try $0.saveReview(review) }
+        }
+        planDidChange()
+    }
+
+    /// A workout written down afterwards (a day the phone stayed in the locker). It counts in every
+    /// analysis, but earns no stickers: those are for finishing a workout in the app.
+    @discardableResult
+    func addPastSession(date: Date, sets: [WorkoutSet], now: Date = .now) throws -> WorkoutSession {
+        let session = WorkoutSession(date: date, sets: sets)
+        try validate(session, now: now)
+        sessions.append(session)
+        sessions.sort { $0.date > $1.date }
+        persist { try $0.saveCompletedSession(session) }
+        planDidChange()
+        return session
+    }
+
+    private func validate(_ session: WorkoutSession, now: Date) throws {
+        guard !session.sets.isEmpty else { throw WorkoutLogError.emptyWorkout }
+        guard session.date <= now.addingTimeInterval(60) else { throw WorkoutLogError.futureWorkout }
+        for set in session.sets {
+            guard exercisesByID[set.exerciseID] != nil else { throw WorkoutLogError.unknownExercise }
+            guard set.reps > 0 else { throw WorkoutLogError.invalidReps }
+            guard set.weight >= 0, set.weight.isFinite else { throw WorkoutLogError.invalidWeight }
+        }
     }
 
     func deleteSession(id: UUID) {

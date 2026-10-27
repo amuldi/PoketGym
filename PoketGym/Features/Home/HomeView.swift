@@ -108,6 +108,13 @@ struct DayDetailSheet: View {
     let day: Date
     @State private var sharing: WorkoutSession?
     @State private var deleting: WorkoutSession?
+    @State private var editing: EditorTarget?
+
+    /// The editor for one workout, or for a new one on this day.
+    struct EditorTarget: Identifiable {
+        let session: WorkoutSession?
+        var id: String { session?.id.uuidString ?? "new" }
+    }
 
     var body: some View {
         let sessions = store.sessions(on: day)
@@ -119,11 +126,21 @@ struct DayDetailSheet: View {
                     Text(day.formatted(.ko.month().day().weekday(.wide))).font(PGFont.question)
                     if !stickers.isEmpty { stickerStrip(stickers) }
                     if sessions.isEmpty {
-                        Text("기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 24)
+                        Text("이날은 기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 16)
                     }
                     ForEach(sessions) { session in
-                        DaySessionCard(store: store, session: session, onShare: { sharing = session }, onDelete: { deleting = session })
+                        DaySessionCard(store: store, session: session, onShare: { sharing = session },
+                                       onEdit: { editing = EditorTarget(session: session) }, onDelete: { deleting = session })
                     }
+                    // For the day the phone stayed in the locker.
+                    Button { editing = EditorTarget(session: nil) } label: {
+                        PGIconLabel(title: sessions.isEmpty ? "이날 한 운동 적기" : "운동 하나 더 적기", icon: .plus).font(PGFont.bodyBold)
+                            .frame(maxWidth: .infinity).frame(height: 50)
+                            .background(.primary.opacity(0.08), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("day.addWorkout")
                 }
                 .padding(PGMetric.screenPadding)
                 .foregroundStyle(theme.text)
@@ -132,6 +149,10 @@ struct DayDetailSheet: View {
         }
         .fullScreenCover(item: $sharing) { session in
             ShareStudioView(content: ShareContent(session: session, store: store), store: store)
+                .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        .sheet(item: $editing) { target in
+            SessionEditorView(store: store, session: target.session, day: day)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
         .confirmationDialog("이 기록을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -177,6 +198,7 @@ private struct DaySessionCard: View {
     let store: WorkoutStore
     let session: WorkoutSession
     let onShare: () -> Void
+    let onEdit: () -> Void
     let onDelete: () -> Void
     @State private var memo = ""
     @FocusState private var editing: Bool
@@ -212,6 +234,9 @@ private struct DaySessionCard: View {
             HStack {
                 Button(action: onShare) { Label("공유 카드", systemImage: "square.and.arrow.up").font(.pg(size: 13, weight: .bold)) }
                 Spacer()
+                Button(action: onEdit) { Label("수정", systemImage: "pencil").font(.pg(size: 13, weight: .bold)) }
+                    .accessibilityIdentifier("day.edit")
+                    .padding(.trailing, 12)
                 Button(role: .destructive, action: onDelete) { Text("기록 삭제").font(.pg(size: 13, weight: .bold)) }
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("day.delete")
