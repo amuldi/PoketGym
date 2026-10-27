@@ -46,6 +46,13 @@ final class UpgradeTests: XCTestCase {
         XCTAssertEqual(advice?.reason, "지난번 8회를 RPE 8로 채웠어요")
     }
 
+    func testPoundUsersGetAFivePoundStep() throws {
+        let sets = (0..<3).map { _ in WorkoutSet(exerciseID: "bench_press", weight: WeightUnit.lb.kg(from: 135), reps: 8, date: .now, rpe: 8) }
+        let advice = try XCTUnwrap(ProgressionAdvisor(exercises: ExerciseLibrary.byID, unit: .lb)
+            .suggestion(for: "bench_press", sessions: [session(sets)], reviews: [:]))
+        XCTAssertEqual(WeightUnit.lb.display(advice.weight), 140, accuracy: 0.001)
+    }
+
     func testRPENearLimitHoldsTheWeight() {
         let sets = (0..<3).map { _ in WorkoutSet(exerciseID: "bench_press", weight: 70, reps: 8, date: .now, rpe: 10) }
         let advice = ProgressionAdvisor(exercises: ExerciseLibrary.byID).suggestion(for: "bench_press", sessions: [session(sets)], reviews: [:])
@@ -155,6 +162,27 @@ final class CompletionPassTests: XCTestCase {
         XCTAssertEqual(summary.routines, SampleData.routines.count)
         XCTAssertEqual(summary.measurements, 1)
         XCTAssertTrue(target.restore(backup).isEmpty, "restoring twice adds nothing")
+    }
+
+    func testBackupCarriesPlanNotesAndSettingsToANewPhone() throws {
+        let old = UserDefaults(suiteName: "backup.old")!, new = UserDefaults(suiteName: "backup.new")!
+        old.removePersistentDomain(forName: "backup.old"); new.removePersistentDomain(forName: "backup.new")
+        let source = WorkoutStore(sessions: [], routines: SampleData.routines)
+        source.adoptPlan([2: SampleData.routines[0].id, 4: SampleData.routines[2].id], mode: .weekday, restDays: 1, rest: [:], start: .distantPast)
+        ExerciseNotes.set("벤치 3번 칸", for: "bench_press", defaults: old)
+        old.set("lb", forKey: WeightUnit.storageKey)
+        let backup = try AppBackup.decode(source.makeBackup(defaults: old).encoded())
+
+        // The new phone has the same starter routines under new ids: the plan follows them by name.
+        let renamed = SampleData.routines.map { Routine(name: $0.name, items: $0.items) }
+        let target = WorkoutStore(sessions: [], routines: renamed)
+        XCTAssertTrue(target.restorePreferences(try XCTUnwrap(backup.preferences), backupRoutines: backup.routines, defaults: new))
+        XCTAssertEqual(target.plannedRoutine(weekday: 2)?.name, SampleData.routines[0].name)
+        XCTAssertEqual(target.plannedRoutine(weekday: 4)?.name, SampleData.routines[2].name)
+        XCTAssertEqual(ExerciseNotes.note(for: "bench_press", defaults: new), "벤치 3번 칸")
+        XCTAssertEqual(new.string(forKey: WeightUnit.storageKey), "lb")
+        XCTAssertFalse(target.restorePreferences(try XCTUnwrap(backup.preferences), backupRoutines: backup.routines, defaults: new),
+                       "a second restore changes nothing")
     }
 
     func testBackupFromANewerVersionIsRefused() throws {

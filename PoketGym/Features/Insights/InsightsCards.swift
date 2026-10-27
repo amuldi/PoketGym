@@ -13,9 +13,8 @@ struct ReadinessCard: View {
     }
 
     private var score: ReadinessScore {
-        let recoveries = RecoveryEstimator().estimate(sessions: store.sessions, now: .now)
-        let trained = recoveries.filter { $0.lastStimulus != nil }
-        let recovery = trained.isEmpty ? nil : trained.map(\.readiness).reduce(0, +) / Double(trained.count)
+        // The same number the recovery map on the Body page calls "전체 회복".
+        let recovery = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now)).overall
         return ReadinessScore(survey: survey, health: store.health?.latest,
                               restingBaseline: store.health?.baseline(\.restingHR), hrvBaseline: store.health?.baseline(\.hrv),
                               muscleRecovery: recovery)

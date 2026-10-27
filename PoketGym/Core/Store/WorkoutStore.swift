@@ -528,6 +528,17 @@ final class WorkoutStore {
         savePlan()
     }
 
+    /// The plan from a backup, taken over as a whole.
+    func adoptPlan(_ plan: [Int: UUID], mode: PlanMode, restDays: Int, rest: [UUID: Int], start: Date) {
+        let known = Set(routines.map(\.id))
+        weekPlan = plan.filter { (1...7).contains($0.key) && known.contains($0.value) }
+        planMode = mode
+        rotationRestDays = min(max(restDays, 0), 6)
+        rotationRest = rest.mapValues { min(max($0, 0), 6) }
+        rotationStart = start
+        savePlan()
+    }
+
     /// Starts the rotation over from the first routine today.
     func restartRotation(now: Date = .now) {
         rotationStart = Calendar.current.startOfDay(for: now).addingTimeInterval(1)

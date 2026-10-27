@@ -47,7 +47,7 @@ struct ReadinessScore: Sendable, Equatable {
             parts.append(Part(id: "hrv", title: "HRV", score: score, detail: "\(Int(hrv))ms"))
         }
         if let muscleRecovery {
-            parts.append(Part(id: "muscle", title: "근육 회복", score: min(max(muscleRecovery, 0), 1) * 100, detail: "\(Int(muscleRecovery * 100))%"))
+            parts.append(Part(id: "muscle", title: "근육 회복", score: min(max(muscleRecovery, 0), 1) * 100, detail: "\(Int((muscleRecovery * 100).rounded()))%"))
         }
         self.parts = parts
     }

@@ -135,7 +135,13 @@ struct SettingsView: View {
             let url = try result.get()
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            restoreMessage = store.restore(try AppBackup.decode(Data(contentsOf: url))).message
+            let backup = try AppBackup.decode(Data(contentsOf: url))
+            var summary = store.restore(backup)
+            if profile.name.trimmingCharacters(in: .whitespaces).isEmpty, let name = backup.preferences?.profileName, !name.isEmpty {
+                profile.name = name
+                summary.settings = true
+            }
+            restoreMessage = summary.message
         } catch let error as BackupError {
             restoreMessage = error.errorDescription
         } catch {
