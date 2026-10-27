@@ -3,11 +3,11 @@ import XCTest
 
 final class ExerciseSearchTests: XCTestCase {
     private func names(_ query: String) -> [String] {
-        ExerciseSearch.filter(ExerciseLibrary.all, query: query).map(\.name)
+        ExerciseSearch.filter(ExerciseLibrary.bundled, query: query).map(\.name)
     }
 
     func testChestWordFindsChestExercises() {
-        let found = ExerciseSearch.filter(ExerciseLibrary.all, query: "가슴")
+        let found = ExerciseSearch.filter(ExerciseLibrary.bundled, query: "가슴")
         XCTAssertGreaterThan(found.count, 100)
         XCTAssertTrue(found.contains { $0.id == "bench_press" })
     }
@@ -26,13 +26,13 @@ final class ExerciseSearchTests: XCTestCase {
     }
 
     func testWordsAreCombined() {
-        let found = ExerciseSearch.filter(ExerciseLibrary.all, query: "가슴 덤벨")
+        let found = ExerciseSearch.filter(ExerciseLibrary.bundled, query: "가슴 덤벨")
         XCTAssertFalse(found.isEmpty)
         XCTAssertTrue(found.allSatisfy { $0.equipment == "dumbbell" && $0.contributions.contains { $0.muscle == .chest } })
     }
 
     func testEmptyQueryReturnsEverything() {
-        XCTAssertEqual(ExerciseSearch.filter(ExerciseLibrary.all, query: "   ").count, ExerciseLibrary.all.count)
+        XCTAssertEqual(ExerciseSearch.filter(ExerciseLibrary.bundled, query: "   ").count, ExerciseLibrary.bundled.count)
     }
 
     func testMuscleSummaryAndTypeSummaryAreAutomatic() throws {

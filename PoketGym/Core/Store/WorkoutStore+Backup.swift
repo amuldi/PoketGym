@@ -135,7 +135,7 @@ extension WorkoutStore {
         var summary = RestoreSummary()
         let customBefore = customExercises.count
         for exercise in backup.customExercises ?? [] where exercise.id.hasPrefix(CustomExercises.idPrefix) { register(exercise) }
-        if customExercises.count != customBefore { CustomExercises.save(customExercises) }
+        if isPersistent, customExercises.count != customBefore { CustomExercises.save(customExercises) }
         let known = Set(exercises.map(\.id))
         let sessionIDs = Set(sessions.map(\.id))
         for session in backup.sessions where !sessionIDs.contains(session.id) {

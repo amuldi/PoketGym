@@ -3,9 +3,9 @@ import XCTest
 
 final class MuscleLoadCalculatorTests: XCTestCase {
     func testExerciseLibraryCoverAllRequestedAndReferenceValidMuscles() {
-        XCTAssertEqual(ExerciseLibrary.all.count, 1324)
-        XCTAssertEqual(Set(ExerciseLibrary.all.map(\.id)).count, 1324)
-        XCTAssertGreaterThanOrEqual(ExerciseLibrary.all.filter { !$0.contributions.isEmpty }.count, 1300)
+        XCTAssertEqual(ExerciseLibrary.bundled.count, 1324)
+        XCTAssertEqual(Set(ExerciseLibrary.bundled.map(\.id)).count, 1324)
+        XCTAssertGreaterThanOrEqual(ExerciseLibrary.bundled.filter { !$0.contributions.isEmpty }.count, 1300)
     }
 
     func testMuscleDisplayNamesNonEmpty() {
@@ -97,7 +97,7 @@ final class ExerciseMappingTests: XCTestCase {
     func testPullUpIsBodyweightAndBodyweightDatasetEntriesToo() {
         XCTAssertTrue(ExerciseLibrary.byID["pull_up"]?.isBodyweight ?? false)
         XCTAssertFalse(ExerciseLibrary.byID["bench_press"]?.isBodyweight ?? true)
-        XCTAssertTrue(ExerciseLibrary.all.filter(\.isBodyweight).count > 100)
+        XCTAssertTrue(ExerciseLibrary.bundled.filter(\.isBodyweight).count > 100)
     }
 
     func testRomanianDeadliftLoad() {

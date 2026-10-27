@@ -55,7 +55,7 @@ final class FeatureAdditionsTests: XCTestCase {
         XCTAssertEqual(StrengthPart.back.best(in: [a, b])?.exerciseID, "seated_row")
         XCTAssertEqual(ExerciseLibrary.byID["squat"]?.displayName, "바벨 스쿼트")
         XCTAssertEqual(ExerciseLibrary.byID["leg_press"]?.displayName, "45도 레그프레스")
-        XCTAssertFalse(ExerciseLibrary.all.contains { $0.displayName.range(of: "[가-힣]", options: .regularExpression) == nil })
+        XCTAssertFalse(ExerciseLibrary.bundled.contains { $0.displayName.range(of: "[가-힣]", options: .regularExpression) == nil })
     }
 }
 

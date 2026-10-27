@@ -27,7 +27,7 @@ struct DeviceSettingsView: View {
                 if let latest = store.health?.latest, connected {
                     Text("최근 데이터  \(latest.date.formatted(.ko.month().day()))").font(.pg(size: 12)).muted()
                 } else if connected {
-                    Text("연결은 됐지만 최근 2주 데이터가 없어요. 워치를 차고 자거나 걸으면 채워져요.").font(.pg(size: 12)).muted()
+                    Text("최근 2주 데이터가 없어요. 워치를 차고 지내면 채워지고, 그래도 비어 있으면 아래에서 건강 앱 권한을 확인해 주세요.").font(.pg(size: 12)).muted()
                 }
                 Button {
                     loading = true

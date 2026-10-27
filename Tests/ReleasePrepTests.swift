@@ -5,6 +5,11 @@ import SwiftData
 /// Fixes from the pre-release review: editing history, own exercises, the workout draft, reminders.
 @MainActor
 final class ReleasePrepTests: XCTestCase {
+    override func setUp() {
+        // Own exercises from an older run of the host app would leak into the library counts.
+        UserDefaults.standard.removeObject(forKey: CustomExercises.storageKey)
+    }
+
     private func persistentStore() throws -> (WorkoutStore, SwiftDataWorkoutRepository) {
         let repo = SwiftDataWorkoutRepository(container: try SwiftDataWorkoutRepository.makeContainer(inMemory: true))
         return (WorkoutStore(repository: repo), repo)
@@ -45,7 +50,7 @@ final class ReleasePrepTests: XCTestCase {
     }
 
     func testOwnExerciseCanBeLoggedAndAnalysed() throws {
-        let store = WorkoutStore(sessions: [])
+        let store = WorkoutStore(sessions: [], exercises: ExerciseLibrary.bundled)
         let exercise = try store.addCustomExercise(name: "해머 인클라인", muscle: .chest, equipment: "leverage machine")
         XCTAssertTrue(exercise.id.hasPrefix(CustomExercises.idPrefix))
         XCTAssertEqual(exercise.category, "chest")
@@ -59,7 +64,7 @@ final class ReleasePrepTests: XCTestCase {
     }
 
     func testBackupBringsOwnExercisesSoTheirSetsRestore() throws {
-        let source = WorkoutStore(sessions: [], routines: [])
+        let source = WorkoutStore(sessions: [], routines: [], exercises: ExerciseLibrary.bundled)
         let exercise = try source.addCustomExercise(name: "랜드마인 프레스 \(UUID().uuidString.prefix(4))", muscle: .shoulder, equipment: "barbell")
         _ = try source.addPastSession(date: .now.addingTimeInterval(-3600), sets: [WorkoutSet(exerciseID: exercise.id, weight: 30, reps: 10, date: .now)])
         let backup = try AppBackup.decode(source.makeBackup().encoded())

@@ -39,6 +39,17 @@ Widgets/, Shared/ 잠금 화면 위젯(휴식 타이머)과 공유 타입
 PoketGym_Asset/   이미지 원본과 생성물 (앱에는 들어가지 않음)
 ```
 
+## iPhone에 설치
+
+1. iPhone을 Mac에 케이블로 연결하고 잠금을 풉니다. 처음이면 iPhone의 설정 > 개인정보 보호 및 보안 > 개발자 모드를 켜고 재시동합니다.
+2. `xcodegen generate && open PoketGym.xcodeproj`
+3. Xcode 위쪽에서 실행 대상을 연결한 iPhone으로 고르고, Product > Scheme > Edit Scheme > Run > Build Configuration을 **Release**로 바꾼 뒤 ▶︎(⌘R)를 누릅니다. Debug보다 훨씬 빠르게 돌아서 실제 체감에 가깝습니다.
+4. 처음 실행할 때 "신뢰하지 않는 개발자"가 뜨면 iPhone 설정 > 일반 > VPN 및 기기 관리에서 개발자 앱을 신뢰합니다.
+
+서명은 `project.yml`의 `DEVELOPMENT_TEAM`(2K6HHR632W, 개인 무료 팀)을 씁니다. 무료 팀으로 설치한 앱은 **7일 뒤 실행되지 않으니** 그때 다시 ⌘R로 설치합니다(기록은 남습니다). App Store와 TestFlight에는 Apple Developer Program 가입이 필요합니다.
+
+예전 빌드를 폰에 설치한 적이 있으면 그때 들어간 샘플 운동 기록이 남아 있습니다. 앱을 지우고 다시 설치하거나 설정 > 모든 데이터 지우기를 하면 처음 실행 안내부터 볼 수 있습니다.
+
 ## 화면 보면서 디자인 고치기
 
 시뮬레이터에 데모 데이터(운동 40일치, 스티커, 체성분)를 넣고 화면을 캡처합니다. 결과는 `build/shots/`에 저장됩니다.
@@ -50,6 +61,7 @@ scripts/shot.sh workout SCREEN=workout                 # 운동 중 (SCREEN=star
 scripts/shot.sh result SCREEN=post STAGE=result        # 운동 직후 (STAGE=reveal|result)
 scripts/shot.sh card SCREEN=share TEMPLATE=영수증 PHOTO=/path/a.jpg   # 공유 카드 (SCREEN=share|sharesummary)
 scripts/shot.sh stickers TAB=mypage PUSH=stickers      # 마이 안쪽 (PUSH=settings,physical,strength,stickers,collection:giants)
+scripts/shot.sh first DEMO=empty ONBOARDING=1 ONBOARDING_STEP=2   # 처음 실행 안내 (STEP=0~3)
 ```
 
 고치고 싶은 화면을 말하면 해당 파일을 수정하고 같은 명령으로 다시 캡처해 비교합니다. 화면별 파일은 아래와 같습니다.

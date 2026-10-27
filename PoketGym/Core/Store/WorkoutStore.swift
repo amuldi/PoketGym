@@ -176,6 +176,9 @@ final class WorkoutStore {
 
     var customExercises: [Exercise] { exercises.filter { $0.id.hasPrefix(CustomExercises.idPrefix) } }
 
+    /// Backed by the on-disk store; previews, tests and demo data are not, and leave UserDefaults alone too.
+    var isPersistent: Bool { repository != nil }
+
     // MARK: - Logging
 
     func startWorkout(exerciseIDs: [String] = [], routineName: String? = nil, now: Date = .now) throws {

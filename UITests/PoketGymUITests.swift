@@ -117,6 +117,12 @@ final class PoketGymUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["restBar"].waitForExistence(timeout: 3))
         screenshot(app, "workout")
 
+        // Collapsing the workout and opening it again keeps the running rest timer.
+        app.buttons["workout.collapse"].tap()
+        XCTAssertTrue(app.buttons["miniWorkoutBar"].waitForExistence(timeout: 5))
+        app.buttons["miniWorkoutBar"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["restBar"].waitForExistence(timeout: 5), "the rest survives collapsing")
+
         app.buttons["workout.finish"].tap()
         // The flag asks first, so a stray tap between sets does not end the workout.
         XCTAssertTrue(app.buttons["마치고 저장"].waitForExistence(timeout: 3))
