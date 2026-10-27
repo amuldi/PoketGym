@@ -15,12 +15,14 @@ struct ProfileEditView: View {
             ZStack {
                 theme.bg.ignoresSafeArea()
                 VStack(spacing: 22) {
+                    // The label closure is not main-actor isolated, so the colors are read out here.
+                    let (badgeInk, badgeFill) = (theme.onAccent, theme.accentColor)
                     PhotosPicker(selection: $pickerItem, matching: .images) {
                         ZStack(alignment: .bottomTrailing) {
                             ProfileAvatar(size: 120)
                             Image(systemName: "camera.fill").font(.pg(size: 14, weight: .bold))
                                 .frame(width: 36, height: 36)
-                                .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Circle())
+                                .foregroundStyle(badgeInk).background(badgeFill, in: Circle())
                         }
                     }
                     .accessibilityLabel("프로필 사진 바꾸기")
