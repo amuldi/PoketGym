@@ -19,9 +19,4 @@ final class AppNavigator {
         self.myPath = myPath
     }
 
-    func showInsight(_ page: InsightsView.Page) {
-        insightPage = page
-        tab = .insight
-    }
-
 }
