@@ -41,6 +41,7 @@ struct RootTabView: View {
     @State private var sharedSession: WorkoutSession?
     @State private var sharingSummary = false
     @State private var profile = ProfileStore()
+    @State private var onboarding: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     /// Read here only so a unit change rebuilds every screen with the new unit.
@@ -48,6 +49,7 @@ struct RootTabView: View {
 
     init(store: WorkoutStore) {
         _workoutStore = State(initialValue: store)
+        _onboarding = State(initialValue: Onboarding.shouldShow(store: store))
         let env = ProcessInfo.processInfo.environment
         var page = InsightsView.Page.today
         #if DEBUG
@@ -130,6 +132,12 @@ struct RootTabView: View {
             // A workout started anywhere (home, routine, start sheet) opens full screen right away.
             showingStart = false
             showingActive = !finished
+        }
+        .fullScreenCover(isPresented: $onboarding) {
+            OnboardingView(store: workoutStore) { onboarding = false }
+                .environment(\.theme, theme)
+                .environment(profile)
+                .preferredColorScheme(theme.colorScheme)
         }
         .fullScreenCover(isPresented: $sharingSummary) {
             ShareStudioView(content: ShareContent(summaryOf: workoutStore), store: workoutStore)

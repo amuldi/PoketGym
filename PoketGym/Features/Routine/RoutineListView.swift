@@ -116,7 +116,8 @@ struct RoutineListView: View {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
                     if isPinned(routine) { Image(systemName: "pin.fill").font(.pg(size: 12, weight: .bold)).opacity(0.6) }
-                    if routine.id == store.todayRoutine?.id { PGPill(title: "오늘") }
+                    // Without a plan, "오늘" would read as planned; the routine is just next in turn.
+                    if routine.id == store.todayRoutine?.id { PGPill(title: store.hasWeekPlan ? "오늘" : "다음 차례") }
                 }
                 HStack(spacing: 8) {
                     MuscleChips(muscles: levels.mainMuscles())

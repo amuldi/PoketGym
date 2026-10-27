@@ -623,6 +623,32 @@ final class WorkoutStore {
         if repository != nil { WorkoutReminder.refresh(store: self) }
     }
 
+    // MARK: - Erase
+
+    /// Settings > 모든 데이터 지우기: back to a first launch, with the starter routines and nothing else.
+    /// Profile, notes and other preferences in UserDefaults are cleared by `AppReset`.
+    func eraseAllData() {
+        if activeWorkout != nil { cancelWorkout() }
+        for session in sessions { persist { try $0.deleteSession(id: session.id) } }
+        for composition in bodyCompositions { persist { try $0.deleteBodyComposition(id: composition.id) } }
+        for routine in routines { persist { try $0.deleteRoutine(id: routine.id) } }
+        sessions = []
+        reviews = [:]
+        bodyCompositions = []
+        health = nil
+        routines = SampleData.routines
+        for routine in routines { persist { try $0.saveRoutine(routine) } }
+        weekPlan = [:]
+        planMode = .weekday
+        rotationRestDays = 1
+        rotationRest = [:]
+        rotationStart = .distantPast
+        exercises.removeAll { $0.id.hasPrefix(CustomExercises.idPrefix) }
+        exercisesByID = exercisesByID.filter { !$0.key.hasPrefix(CustomExercises.idPrefix) }
+        draft.reset()
+        savePlan()
+    }
+
     // MARK: - Restore
 
     /// Adds a completed session from a backup (see `restore(_:)`).

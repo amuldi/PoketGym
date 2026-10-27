@@ -981,6 +981,8 @@ private struct RestWave: View {
                 .padding(.horizontal, 24).padding(.bottom, 6)
                 .accessibilityHidden(true)
             }
+            // The phone buzzes when the rest is over, in place of the notification that stays quiet in the app.
+            .sensoryFeedback(.success, trigger: remaining == 0) { _, over in over }
             .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
         }
         .accessibilityElement(children: .contain)

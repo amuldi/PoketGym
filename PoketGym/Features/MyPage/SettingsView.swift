@@ -3,12 +3,14 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.theme) private var theme
     @Environment(ProfileStore.self) private var profile
+    @Environment(AppNavigator.self) private var navigator
     let store: WorkoutStore
     @State private var editingProfile = false
     @AppStorage("restSeconds") private var restSeconds = 90
     @AppStorage(WeightUnit.storageKey) private var unitRaw = WeightUnit.kg.rawValue
     @State private var importing = false
     @State private var restoreMessage: String?
+    @State private var confirmingErase = false
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -110,10 +112,22 @@ struct SettingsView: View {
                 }
             }
             group("정보") {
+                NavigationLink { PrivacyView() } label: {
+                    PGRow("개인정보 처리방침") { PGChevron() }
+                }
+                .accessibilityIdentifier("settings.privacy")
+                divider
                 NavigationLink { ImageCreditsView() } label: {
                     PGRow("이미지 출처") { PGChevron() }
                 }
             }
+            Button { confirmingErase = true } label: {
+                Text("모든 데이터 지우기").font(.pg(size: 14, weight: .bold)).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .pgCard(padding: 14)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings.erase")
             VStack(alignment: .leading, spacing: 6) {
                 Text(EstimateDisclaimer.general).font(.pg(size: 11)).muted()
                 Text("버전 \(appVersion)").font(.pg(size: 11)).monospacedDigit().muted()
@@ -123,6 +137,16 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
         .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
+        .confirmationDialog("모든 데이터를 지울까요?", isPresented: $confirmingErase, titleVisibility: .visible) {
+            Button("모두 지우기", role: .destructive) {
+                AppReset.eraseEverything(store: store, profile: profile)
+                navigator.myPath = []
+                navigator.tab = .home
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("운동 \(store.sessions.count)개, 체성분 \(store.bodyCompositions.count)개, 스티커 \(store.ownedStickerIDs.count)장과 루틴, 메모, 프로필이 사라지고 되돌릴 수 없어요. 먼저 백업 파일을 만들어 두는 걸 권해요.")
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in restore(result) }
         .sheet(isPresented: $editingProfile) { ProfileEditView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme) }
     }

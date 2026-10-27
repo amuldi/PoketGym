@@ -10,11 +10,25 @@ struct HomeView: View {
         NavigationStack {
             PGScreen(title: "HOME") {
                 todayCard
+                if store.sessions.isEmpty { firstRunHint }
                 StickerCalendar(store: store) { day in if day <= .now { selectedDay = DaySelection(date: day) } }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $selectedDay) { DayDetailSheet(store: store, day: $0.date) }
+    }
+
+    /// Above an empty calendar on the first days: what will appear there, and how to fill in a day already done.
+    private var firstRunHint: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("첫 운동을 마치면 그날 든 무게만큼의 스티커가 이 달력에 붙어요").font(PGFont.bodyBold)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("이미 한 운동은 날짜를 눌러 적을 수 있어요").font(.pg(size: 13)).muted()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+        .accessibilityIdentifier("home.firstRunHint")
     }
 
     // MARK: Today

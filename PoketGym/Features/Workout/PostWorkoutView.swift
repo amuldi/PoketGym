@@ -438,8 +438,11 @@ struct WorkoutResultView: View {
             HStack {
                 Spacer()
                 Button { store.dismissCompletion() } label: {
-                    Text("완료").font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.bgBar)
-                        .frame(minWidth: 44, minHeight: 44)
+                    // The only way out of the result, so it reads as a button, not a stray word.
+                    Text("완료").font(.pg(size: 15, weight: .bold)).foregroundStyle(theme.text)
+                        .padding(.horizontal, 18).frame(minHeight: 40)
+                        .background(.primary.opacity(0.14), in: Capsule())
+                        .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("result.done")
             }

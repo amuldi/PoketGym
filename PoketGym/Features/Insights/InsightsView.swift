@@ -166,10 +166,11 @@ private struct TrainingPage: View {
                         let lit = i == today && days[i] > 0
                         VStack(spacing: 4) {
                             Spacer(minLength: 0)
-                            if days[i] > 0, lit || i == peak {
+                            // Every day with a workout has its number, so days can be compared without guessing.
+                            if days[i] > 0 {
                                 Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
-                                    .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
-                                    .opacity(lit ? 1 : 0.6)
+                                    .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                                    .opacity(lit || i == peak ? 1 : 0.6)
                             }
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(lit ? theme.cardBar : Color.primary.opacity(0.22))
@@ -179,7 +180,7 @@ private struct TrainingPage: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(height: 112)
+                .frame(height: 124)
             }
         }
         .pgCard()
