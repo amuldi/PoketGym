@@ -62,11 +62,24 @@ final class WorkoutStore {
     /// Workouts from this day on count toward the rotation.
     private(set) var rotationStart: Date = .distantPast
     let stickerBook: StickerBook
+    /// The workout screen's unsaved state (planned rows, rest timer), kept across collapsing and relaunching.
+    let draft: WorkoutDraft
     let exercises: [Exercise]
     private let exercisesByID: [String: Exercise]
     @ObservationIgnored private let repository: (any WorkoutRepository)?
     /// Last repository failure, if any (nil after the next successful save).
     private(set) var persistenceError: Error?
+    /// True when the on-disk database could not be opened and everything lives in memory until quit.
+    private(set) var storageIsTemporary = false
+
+    func markStorageTemporary() { storageIsTemporary = true }
+
+    /// What the app says, at the top of every screen, while saving is not working.
+    var storageWarning: String? {
+        if storageIsTemporary { return "기록을 기기에 저장하지 못하고 있어요. 앱을 끄기 전에 설정에서 백업 파일을 만들어 두세요." }
+        if persistenceError != nil { return "방금 바꾼 내용을 저장하지 못했어요. 저장 공간이 부족한지 확인해 주세요." }
+        return nil
+    }
     /// Bumped whenever sessions, reviews or measurements change; cached results older than this are stale.
     @ObservationIgnored private var dataVersion = 0
     @ObservationIgnored private var memo: [String: (version: Int, value: Any)] = [:]
@@ -96,12 +109,14 @@ final class WorkoutStore {
         self.exercises = exercises
         self.exercisesByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.repository = nil
+        self.draft = WorkoutDraft()
     }
 
     /// Persistent store: seeds `seedSessions`/`seedRoutines` on first run only, then restores
-    /// sessions, routines and any in-progress workout from the repository.
+    /// sessions, routines and any in-progress workout from the repository. A real install starts
+    /// with the starter routines and no history: sample workouts would leak into records and stickers.
     init(repository: any WorkoutRepository,
-         seedSessions: [WorkoutSession] = SampleData.sessions(),
+         seedSessions: [WorkoutSession] = [],
          seedRoutines: [Routine] = SampleData.routines,
          exercises: [Exercise] = ExerciseLibrary.all,
          stickerBook: StickerBook = StickerBook()) {
@@ -109,6 +124,7 @@ final class WorkoutStore {
         self.exercises = exercises
         self.exercisesByID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.repository = repository
+        self.draft = WorkoutDraft(defaults: .standard)
         self.sessions = []
         self.routines = []
         do {
@@ -126,6 +142,7 @@ final class WorkoutStore {
         } catch {
             persistenceError = error
         }
+        if activeWorkout == nil { draft.reset() }
     }
 
     func exercise(id: String) -> Exercise? { exercisesByID[id] }
@@ -135,6 +152,7 @@ final class WorkoutStore {
     func startWorkout(exerciseIDs: [String] = [], routineName: String? = nil, now: Date = .now) throws {
         guard activeWorkout == nil else { throw WorkoutLogError.workoutAlreadyActive }
         guard exerciseIDs.allSatisfy({ exercisesByID[$0] != nil }) else { throw WorkoutLogError.unknownExercise }
+        draft.reset()
         activeWorkout = ActiveWorkout(startDate: now, routineName: routineName,
                                       exerciseIDs: Self.uniqued(exerciseIDs), sets: [])
         saveActiveWorkout()
@@ -194,6 +212,7 @@ final class WorkoutStore {
     func finishWorkout() throws -> WorkoutSession? {
         guard let workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
         activeWorkout = nil
+        draft.reset()
         guard !workout.sets.isEmpty else {
             persist { try $0.completeActiveWorkout(with: nil) }
             return nil
@@ -205,12 +224,15 @@ final class WorkoutStore {
         persist { try $0.completeActiveWorkout(with: session) }
         recordCompletion(for: session, previousLifetimeKg: previousLifetimeKg)
         pendingCompletion?.routineName = workout.routineName
+        // Today is done: no "time to work out" tonight.
+        planDidChange()
         return session
     }
 
     func pauseWorkout(now: Date = .now) {
-        guard activeWorkout?.pausedAt == nil else { return }
+        guard activeWorkout != nil, activeWorkout?.pausedAt == nil else { return }
         activeWorkout?.pausedAt = now
+        saveActiveWorkout()
     }
 
     func resumeWorkout(now: Date = .now) {
@@ -223,6 +245,7 @@ final class WorkoutStore {
 
     func cancelWorkout() {
         activeWorkout = nil
+        draft.reset()
         saveActiveWorkout()
     }
 
@@ -417,6 +440,7 @@ final class WorkoutStore {
         let updated = Routine(id: id, name: newName, items: list)
         routines[index] = updated
         persist { try $0.saveRoutine(updated) }
+        if newName != current.name { planDidChange() }
     }
 
     /// Replaces every routine with a ready-made split and plans it on the split's suggested days.
@@ -431,6 +455,7 @@ final class WorkoutStore {
     func deleteRoutine(id: UUID) {
         routines.removeAll { $0.id == id }
         weekPlan = weekPlan.filter { $0.value != id }
+        rotationRest[id] = nil
         savePlan()
         persist { try $0.deleteRoutine(id: id) }
     }
@@ -439,10 +464,24 @@ final class WorkoutStore {
 
     func setHealth(_ metrics: HealthMetrics?) { health = metrics }
 
+    /// Set once the user has connected Health, so later launches load it without asking.
+    static let healthConnectedKey = "healthConnected"
+
+    var isHealthConnected: Bool { UserDefaults.standard.bool(forKey: Self.healthConnectedKey) }
+
     /// Asks for Health access (first time) and loads the last two weeks.
     func loadHealth() async {
         guard HealthMetricsReader.isAvailable else { return }
-        if let metrics = try? await HealthMetricsReader().fetch(), !metrics.isEmpty { health = metrics }
+        guard let metrics = try? await HealthMetricsReader().fetch() else { return }
+        // Health never says whether reading was allowed; finishing the request is the "connected" signal.
+        UserDefaults.standard.set(true, forKey: Self.healthConnectedKey)
+        if !metrics.isEmpty { health = metrics }
+    }
+
+    /// On launch and on return to the app: fresh Watch numbers without a tap, once Health is connected.
+    func refreshHealthIfConnected() async {
+        guard repository != nil, isHealthConnected else { return }
+        await loadHealth()
     }
 
     // MARK: - Week plan
@@ -498,6 +537,12 @@ final class WorkoutStore {
 
     private func savePlan() {
         if repository != nil { WeekPlanStorage.save(weekPlan, mode: planMode, restDays: rotationRestDays, rotationStart: rotationStart, restPerRoutine: rotationRest) }
+        planDidChange()
+    }
+
+    /// Reminders name the planned routine, so they are rebuilt whenever the plan or its routines change.
+    func planDidChange() {
+        if repository != nil { WorkoutReminder.refresh(store: self) }
     }
 
     // MARK: - Restore

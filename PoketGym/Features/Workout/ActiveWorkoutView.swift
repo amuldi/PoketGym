@@ -13,38 +13,33 @@ struct ActiveWorkoutView: View {
     @Environment(\.surfaceStyle) private var surface
     let store: WorkoutStore
 
-    /// Sets planned but not yet done, per exercise.
-    @State private var plans: [String: [SetDraft]] = [:]
-    /// The exercise on screen.
-    @State private var selected: String?
-    /// Which planned row the dock logs, per exercise.
-    @State private var current: [String: Int] = [:]
     @State private var showingPicker = false
     @State private var removing: String?
-    @State private var rest: RestTimer?
     @State private var editing: EditTarget?
-    /// The set logged last, and a counter that fires its ripple once it is on screen.
+    @State private var confirmingFinish = false
     /// Value a tile had when a vertical swipe on it began.
     @State private var swipeStart: Double?
     @AppStorage("restSeconds") private var restSeconds = 90
-    /// The working set just logged, waiting for an optional RPE during the rest.
-    @State private var rpeSetID: UUID?
     /// Exercise whose pinned note is being edited, and the text.
     @State private var noteExerciseID: String?
     @State private var noteDraft = ""
     @State private var notesVersion = 0
 
-    struct SetDraft: Equatable, Identifiable {
-        var id = UUID()
-        var weight: Double?
-        var reps: Int?
-        var isWarmup = false
-    }
+    typealias SetDraft = WorkoutDraft.Row
+    typealias RestTimer = WorkoutDraft.Rest
 
-    struct RestTimer: Equatable {
-        var end: Date
-        var length: TimeInterval
-    }
+    // The state between sets lives in the store's draft, so it survives collapsing this screen
+    // (which rebuilds it) and the app being closed.
+    private var draft: WorkoutDraft { store.draft }
+    /// Sets planned but not yet done, per exercise.
+    private var plans: [String: [SetDraft]] { get { draft.plans } nonmutating set { draft.plans = newValue } }
+    /// The exercise on screen.
+    private var selected: String? { get { draft.selected } nonmutating set { draft.selected = newValue } }
+    /// Which planned row the dock logs, per exercise.
+    private var current: [String: Int] { get { draft.current } nonmutating set { draft.current = newValue } }
+    private var rest: RestTimer? { get { draft.rest } nonmutating set { draft.rest = newValue } }
+    /// The working set just logged, waiting for an optional RPE during the rest.
+    private var rpeSetID: UUID? { get { draft.rpeSetID } nonmutating set { draft.rpeSetID = newValue } }
 
     /// The planned row whose weight and reps the input sheet edits.
     struct EditTarget: Identifiable, Hashable {
@@ -134,6 +129,16 @@ struct ActiveWorkoutView: View {
             }
             Button("취소", role: .cancel) { removing = nil }
         }
+        .confirmationDialog(setCount == 0 ? "기록 없이 닫을까요?" : "운동을 마칠까요?", isPresented: $confirmingFinish, titleVisibility: .visible) {
+            if setCount == 0 {
+                Button("기록 없이 닫기", role: .destructive) { finish() }
+            } else {
+                Button("마치고 저장") { finish() }
+            }
+            Button("계속하기", role: .cancel) {}
+        } message: {
+            Text(setCount == 0 ? "아직 기록한 세트가 없어서 저장할 게 없어요" : "\(setCount)세트를 저장하고 결과를 보여 드려요")
+        }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -162,7 +167,8 @@ struct ActiveWorkoutView: View {
                 .accessibilityLabel(paused ? "다시 시작" : "일시정지")
                 .accessibilityIdentifier(paused ? "workout.resume" : "workout.pause")
             }
-            Button(action: finish) {
+            // The flag sits where a thumb lands between sets, so it asks first.
+            Button { confirmingFinish = true } label: {
                 PGIconButtonLabel(systemName: "flag.fill", filled: true)
             }
             .buttonStyle(.plain)
@@ -625,7 +631,7 @@ struct ActiveWorkoutView: View {
             .padding(.horizontal, PGMetric.screenPadding)
             .padding(.top, 8).padding(.bottom, 2)
             .background(
-                LinearGradient(colors: [theme.bg.opacity(0), theme.bg.opacity(0.92)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.5))
+                LinearGradient(colors: [theme.bg.opacity(0), theme.bg], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3))
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             )
@@ -801,7 +807,8 @@ struct ActiveWorkoutView: View {
 
     /// Sets of the most recent finished session that included the exercise.
     private func previousSets(for id: String) -> [WorkoutSet] {
-        store.sessions.lazy.map { $0.sets.filter { $0.exerciseID == id } }.first { !$0.isEmpty } ?? []
+        // Asked for by every row on every redraw; the store indexes all exercises once per data change.
+        store.lastSets(for: id)
     }
 
     private func syncRestAlerts(_ timer: RestTimer?) {
@@ -940,8 +947,9 @@ private struct RestWave: View {
     let onDone: () -> Void
 
     var body: some View {
-        // The line glides at 30 fps; with reduced motion it steps once a second, like the number.
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30, paused: false)) { context in
+        // The line glides at 15 fps (smooth enough for a 3 pt line, half the battery of 30); with reduced
+        // motion it steps once a second, like the number.
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 15, paused: false)) { context in
             let remaining = max(timer.end.timeIntervalSince(context.date), 0)
             let fraction = timer.length > 0 ? remaining / timer.length : 0
             HStack(spacing: 8) {

@@ -5,8 +5,8 @@ import UserNotifications
 struct ReminderSettingsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
-    @AppStorage("reminderEnabled") private var enabled = false
-    @AppStorage("reminderMinutes") private var minutes = 19 * 60
+    @AppStorage(WorkoutReminder.enabledKey) private var enabled = false
+    @AppStorage(WorkoutReminder.minutesKey) private var minutes = WorkoutReminder.defaultMinutes
     @AppStorage(RestAlerts.enabledKey) private var restAlert = true
     let store: WorkoutStore
     @State private var denied = false
@@ -56,6 +56,7 @@ struct ReminderSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("알림을 받는 요일").font(PGFont.section)
                     Text(summary).font(PGFont.bodyBold)
+                    Text("그날 운동을 이미 마쳤으면 알림을 보내지 않아요").font(.pg(size: 11)).muted()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .pgCard()
@@ -75,7 +76,8 @@ struct ReminderSettingsView: View {
     private var summary: String {
         let names = ["일", "월", "화", "수", "목", "금", "토"]
         guard store.hasWeekPlan else { return "매일" }
-        return store.weekPlan.keys.sorted().map { names[$0 - 1] }.joined(separator: " ") + "  계획한 요일"
+        if store.planMode == .rotation { return "순환 계획에서 운동하는 날" }
+        return store.weekPlan.keys.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }.map { names[$0 - 1] }.joined(separator: " ") + "  계획한 요일"
     }
 
     private func toggle(_ on: Bool) {
@@ -89,31 +91,70 @@ struct ReminderSettingsView: View {
     }
 
     private func apply() {
-        let planned = Dictionary(uniqueKeysWithValues: store.weekPlan.compactMap { day, id in
-            store.routines.first { $0.id == id }.map { (day, $0.name) }
-        })
-        WorkoutReminder.schedule(enabled: enabled, minutes: minutes, plannedRoutineNames: planned, hasPlan: store.hasWeekPlan)
+        WorkoutReminder.refresh(store: store)
     }
 }
 
+/// The daily workout reminder, as one notification per coming day rather than a repeating one, so
+/// it follows plan changes and stays quiet on a day the workout is already done. Rescheduled on
+/// launch, after a workout and whenever the plan changes.
 enum WorkoutReminder {
+    static let enabledKey = "reminderEnabled"
+    static let minutesKey = "reminderMinutes"
+    static let defaultMinutes = 19 * 60
+    /// Days scheduled ahead; launching the app tops it up again.
+    static let horizonDays = 14
     private static let prefix = "workout.reminder."
 
-    static func schedule(enabled: Bool, minutes: Int, plannedRoutineNames: [Int: String], hasPlan: Bool) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: (1...7).map { prefix + String($0) })
-        guard enabled else { return }
-        for weekday in 1...7 where !hasPlan || plannedRoutineNames[weekday] != nil {
-            let content = UNMutableNotificationContent()
-            content.title = AppInfo.displayName
-            content.body = plannedRoutineNames[weekday].map { "오늘은 \($0) 운동하는 날이에요" } ?? "오늘 운동할 시간이에요"
-            content.sound = .default
-            var parts = DateComponents()
-            parts.weekday = weekday
-            parts.hour = minutes / 60
-            parts.minute = minutes % 60
-            center.add(UNNotificationRequest(identifier: prefix + String(weekday), content: content,
-                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: true)))
+    struct Day: Equatable {
+        let date: Date
+        let body: String
+    }
+
+    /// The reminders for the coming days at `minutes` past midnight: planned days only once there is a
+    /// plan, every day without one, never today once a workout is logged or the time has passed.
+    @MainActor
+    static func days(store: WorkoutStore, minutes: Int, now: Date = .now, calendar: Calendar = .current) -> [Day] {
+        let today = calendar.startOfDay(for: now)
+        let rotation = store.planMode == .rotation ? store.rotationDays(count: horizonDays, now: now) : []
+        return (0..<horizonDays).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  let fire = calendar.date(byAdding: .minute, value: minutes, to: day), fire > now else { return nil }
+            if offset == 0, !store.sessions(on: now, calendar: calendar).isEmpty { return nil }
+            let routine: Routine?
+            switch store.planMode {
+            case .rotation: routine = rotation[safe: offset] ?? nil
+            case .weekday: routine = store.plannedRoutine(weekday: calendar.component(.weekday, from: day))
+            }
+            if store.hasWeekPlan, routine == nil { return nil }
+            return Day(date: fire, body: routine.map { "오늘은 \($0.name) 하는 날이에요" } ?? "오늘 운동할 시간이에요")
         }
     }
+
+    @MainActor
+    static func refresh(store: WorkoutStore, now: Date = .now) {
+        let defaults = UserDefaults.standard
+        let enabled = defaults.bool(forKey: enabledKey)
+        let minutes = defaults.object(forKey: minutesKey) as? Int ?? defaultMinutes
+        let upcoming = enabled ? days(store: store, minutes: minutes, now: now) : []
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+            center.removePendingNotificationRequests(withIdentifiers: old)
+            for day in upcoming {
+                let content = UNMutableNotificationContent()
+                content.title = AppInfo.displayName
+                content.body = day.body
+                content.sound = .default
+                let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: day.date)
+                let id = prefix + String(Int(day.date.timeIntervalSince1970))
+                try? await center.add(UNNotificationRequest(identifier: id, content: content,
+                                                            trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

@@ -14,6 +14,8 @@ final class SessionRecord {
     var isCompleted: Bool
     var routineName: String?
     var exerciseIDs: [String]
+    /// Set while the in-progress workout is paused. Added later; older stores read nil.
+    var pausedAt: Date?
     @Relationship(deleteRule: .cascade, inverse: \SetRecord.session)
     var sets: [SetRecord] = []
 

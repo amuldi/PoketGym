@@ -54,6 +54,20 @@ extension WorkoutStore {
         return max(Int((average * Double(sets) / 5).rounded()) * 5, 5)
     }
 
+    /// Sets of the most recent finished session that included the exercise ("지난번").
+    func lastSets(for exerciseID: String) -> [WorkoutSet] {
+        let byExercise: [String: [WorkoutSet]] = memoized("lastSets") {
+            var result: [String: [WorkoutSet]] = [:]
+            for session in sessions {   // newest first
+                for group in Self.groupedByExercise(session.sets) where result[group.exerciseID] == nil {
+                    result[group.exerciseID] = group.sets
+                }
+            }
+            return result
+        }
+        return byExercise[exerciseID] ?? []
+    }
+
     func sessions(on day: Date, calendar: Calendar = .current) -> [WorkoutSession] {
         sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
     }

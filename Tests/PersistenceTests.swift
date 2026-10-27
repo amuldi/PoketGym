@@ -21,6 +21,12 @@ final class PersistenceTests: XCTestCase {
         XCTAssertNil(s.persistenceError)
     }
 
+    func testRealInstallStartsWithRoutinesButNoWorkouts() throws {
+        let s = WorkoutStore(repository: try memoryRepository())
+        XCTAssertTrue(s.sessions.isEmpty)
+        XCTAssertEqual(s.routines.map(\.name), SampleData.routines.map(\.name))
+    }
+
     func testSeedRunsOnlyOnceEvenIfEverythingIsDeleted() throws {
         let repo = try memoryRepository()
         let first = store(repo)

@@ -42,6 +42,7 @@ struct RootTabView: View {
     @State private var sharingSummary = false
     @State private var profile = ProfileStore()
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     /// Read here only so a unit change rebuilds every screen with the new unit.
     @AppStorage(WeightUnit.storageKey) private var unitRaw = WeightUnit.kg.rawValue
 
@@ -82,6 +83,12 @@ struct RootTabView: View {
                 PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) { start() }
             }
         }
+        .overlay(alignment: .top) {
+            if let warning = workoutStore.storageWarning { StorageWarningBanner(text: warning) }
+        }
+        // Watch numbers and the reminder schedule are brought up to date on launch and on every return.
+        .task { await refreshOutside() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await refreshOutside() } } }
         .onChange(of: navigator.wantsStart) { _, wants in
             guard wants else { return }
             navigator.wantsStart = false
@@ -135,6 +142,11 @@ struct RootTabView: View {
         #if DEBUG
         .task { applyDebugScreen() }
         #endif
+    }
+
+    private func refreshOutside() async {
+        workoutStore.planDidChange()
+        await workoutStore.refreshHealthIfConnected()
     }
 
     private func start() {
@@ -223,7 +235,8 @@ struct PGTabBar: View {
         .padding(.top, 8)
         .padding(.bottom, 2)
         .background(
-            LinearGradient(colors: [theme.bg.opacity(0), theme.bg.opacity(0.9)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.6))
+            // Solid from the bar's top edge down, so nothing scrolled underneath shows through around it.
+            LinearGradient(colors: [theme.bg.opacity(0), theme.bg], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3))
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         )
@@ -256,7 +269,12 @@ struct PGTabBar: View {
     private func button(_ item: AppTab) -> some View {
         let on = tab == item
         return Button { tab = item } label: {
-            Image(systemName: on ? item.selectedIcon : item.icon).font(.pg(size: 22, weight: on ? .semibold : .regular))
+            // A word under each icon: the clipboard and the bars are not obvious on a first launch.
+            VStack(spacing: 2) {
+                Image(systemName: on ? item.selectedIcon : item.icon).font(.system(size: 19, weight: on ? .semibold : .regular))
+                    .frame(height: 24)
+                Text(item.title).font(.system(size: 10.5, weight: on ? .bold : .medium)).lineLimit(1)
+            }
                 .frame(maxWidth: .infinity).frame(height: 54)
             .foregroundStyle(ink.opacity(on ? 1 : 0.5))
             .contentShape(Capsule())
@@ -312,5 +330,24 @@ struct MiniWorkoutBar: View {
         }
         .accessibilityLabel("운동 중, 이어하기")
         .accessibilityIdentifier("miniWorkoutBar")
+    }
+}
+
+/// A thin bar at the top while saving is not working, so a lost workout never comes as a surprise.
+private struct StorageWarningBanner: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.pg(size: 13, weight: .bold))
+            Text(text).font(.pg(size: 12, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0xB3261E), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, PGMetric.screenPadding)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("storageWarning")
     }
 }

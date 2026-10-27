@@ -47,7 +47,7 @@ struct SettingsView: View {
                 NavigationLink { DeviceSettingsView(store: store) } label: {
                     PGRow("건강 앱과 기기") {
                         HStack(spacing: 6) {
-                            Text(store.health == nil ? "연결 안 됨" : "연결됨").font(.pg(size: 13)).muted()
+                            Text(store.health != nil || store.isHealthConnected ? "연결됨" : "연결 안 됨").font(.pg(size: 13)).muted()
                             PGChevron()
                         }
                     }
