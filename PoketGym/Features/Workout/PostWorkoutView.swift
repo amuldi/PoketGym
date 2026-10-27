@@ -307,8 +307,7 @@ private struct StickerPackView: View {
             .frame(height: 30)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
             .overlay(alignment: .bottom) {
-                Rectangle().fill(.black.opacity(0.25)).frame(height: 1)
-                    .mask(HStack(spacing: 3) { ForEach(0..<40, id: \.self) { _ in Rectangle().frame(width: 3) } })
+                DashedRule().stroke(.black.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
             }
             .rotationEffect(.degrees(torn ? -24 : 0), anchor: .leading)
             .offset(x: torn ? 260 : 0, y: torn ? -160 : 0)
@@ -487,7 +486,7 @@ struct WorkoutResultView: View {
     private func hero(_ award: StickerAward) -> some View {
         VStack(spacing: 10) {
             ZStack {
-                StickerImage(sticker: award.sticker).frame(width: 170, height: 136)
+                StickerImage(sticker: award.sticker, full: true).frame(width: 170, height: 136)
                     .rotationEffect(.degrees(lifted ? 2 : -5))
                     .scaleEffect(lifted ? 1.08 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.45 : 0.35), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)

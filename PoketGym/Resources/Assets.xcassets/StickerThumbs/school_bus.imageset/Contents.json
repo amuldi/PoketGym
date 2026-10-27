@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "school_bus.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

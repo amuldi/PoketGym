@@ -134,7 +134,8 @@ struct ConditionAnalyzer: Sendable {
     /// `performance(of:history:)` for `sorted[index]` (newest first), reusing precomputed e1RMs.
     private func performance(at index: Int, in sorted: [WorkoutSession], best: [UUID: [String: Double]]) -> SessionPerformance {
         let session = sorted[index]
-        let prior = sorted[(index + 1)...].filter { $0.date < session.date }
+        // Lazy: only the few sessions the baselines need are looked at, not a copy of the whole older history per sample.
+        let prior = sorted[(index + 1)...].lazy.filter { $0.date < session.date }
         let today = best[session.id] ?? [:]
         var changes: [String: Double] = [:]
         for (exerciseID, value) in today {
@@ -203,10 +204,11 @@ struct ConditionAnalyzer: Sendable {
         let sorted = sessions.sorted { $0.date > $1.date }
         let best = Dictionary(sorted.map { ($0.id, bestE1RM(in: $0)) }, uniquingKeysWith: { a, _ in a })
         let position = Dictionary(sorted.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let samples: [(survey: ConditionSurvey, session: WorkoutSession, perf: SessionPerformance)] =
+        // Samples point at their session by index: carrying the WorkoutSession itself copied its sets on every filter.
+        let samples: [(survey: ConditionSurvey, index: Int, perf: SessionPerformance)] =
             reviews.compactMap { review in
                 guard let survey = review.survey, let index = position[review.sessionID] else { return nil }
-                return (survey, sorted[index], performance(at: index, in: sorted, best: best))
+                return (survey, index, performance(at: index, in: sorted, best: best))
             }
 
         var buckets: [ConditionBucket] = []
@@ -226,11 +228,11 @@ struct ConditionAnalyzer: Sendable {
 
         let good = samples.filter { $0.survey.readiness >= Self.goodReadiness }
         let bad = samples.filter { $0.survey.readiness < Self.lowReadiness }
-        let exerciseIDs = Set(good.flatMap { $0.session.sets.map(\.exerciseID) })
-            .intersection(bad.flatMap { $0.session.sets.map(\.exerciseID) })
+        let exerciseIDs = Set(good.flatMap { sorted[$0.index].sets.map(\.exerciseID) })
+            .intersection(bad.flatMap { sorted[$0.index].sets.map(\.exerciseID) })
         let exercises = exerciseIDs.sorted().compactMap { id -> ExerciseConditionComparison? in
-            func tops(_ group: [(survey: ConditionSurvey, session: WorkoutSession, perf: SessionPerformance)]) -> [Double] {
-                group.compactMap { $0.session.sets.filter { $0.exerciseID == id }.map(\.weight).max() }
+            func tops(_ group: [(survey: ConditionSurvey, index: Int, perf: SessionPerformance)]) -> [Double] {
+                group.compactMap { sorted[$0.index].sets.lazy.filter { $0.exerciseID == id }.map(\.weight).max() }
             }
             let g = tops(good), b = tops(bad)
             guard let gm = Self.mean(g), let bm = Self.mean(b) else { return nil }

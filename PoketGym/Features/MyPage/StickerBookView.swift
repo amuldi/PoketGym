@@ -163,7 +163,6 @@ struct StickerMasonry: View {
                     .aspectRatio(1 / Self.heightRatio(sticker), contentMode: .fit)
                     .overlay {
                         StickerImage(sticker: sticker, locked: !isOwned).padding(6)
-                            .shadow(color: .black.opacity(isOwned ? 0.35 : 0), radius: 2, y: 1)
                     }
                 Text(isOwned ? sticker.nameKo : "???").font(.pg(size: 12, weight: .bold)).lineLimit(1)
                 Text(sticker.kg.kgText).font(.pg(size: 10.5, weight: .semibold)).monospacedDigit().lineLimit(1).muted()
@@ -214,7 +213,6 @@ struct CollectionDetailView: View {
                         VStack(spacing: 4) {
                             StickerImage(sticker: sticker, locked: !isOwned)
                                 .frame(height: 92)
-                                .shadow(color: .black.opacity(isOwned ? 0.4 : 0), radius: 3, y: 2)
                             // Locked ones show their weight too, as a hint of what it takes.
                             Text(sticker.kg.kgText).font(.pg(size: 11, weight: .bold)).monospacedDigit()
                                 .opacity(isOwned ? Theme.mutedOpacity : 0.35)
@@ -255,7 +253,7 @@ struct StickerDetailSheet: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(sticker.nameKo).font(PGFont.question).padding(.top, 14)
-            StickerImage(sticker: sticker).frame(width: 190, height: 170).rotationEffect(.degrees(-5))
+            StickerImage(sticker: sticker, full: true).frame(width: 190, height: 170).rotationEffect(.degrees(-5))
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 5)
             Text(sticker.trivia ?? sticker.weightNote).font(PGFont.caption).muted().multilineTextAlignment(.center)
             HStack {

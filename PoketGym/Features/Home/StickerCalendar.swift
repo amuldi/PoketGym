@@ -31,7 +31,8 @@ struct StickerCalendar: View {
             }
             grid
         }
-        .onAppear(perform: land)
+        .onAppear { warmMonth(); land() }
+        .onChange(of: month) { _, _ in warmMonth() }
         .onChange(of: navigator.stuckSticker) { _, _ in land() }
         .sensoryFeedback(.impact(weight: .medium), trigger: landing) { _, new in new }
     }
@@ -119,6 +120,14 @@ struct StickerCalendar: View {
         }
     }
 
+    /// Decodes this month's stickers (the thumbnails the cells draw and the full images the day sheet opens with)
+    /// off the main thread, so neither the month change nor the sheet decodes them on the way in.
+    private func warmMonth() {
+        let shown = gridDays().compactMap { $0 }.compactMap { store.stickers(on: $0).max { $0.kg < $1.kg } }
+        StickerArt.warm(shown, full: false)
+        StickerArt.warm(shown, full: true)
+    }
+
     /// Bounce today's cell once when the result screen sent a sticker here.
     private func land() {
         guard navigator.stuckSticker != nil else { return }
@@ -163,10 +172,10 @@ private struct DayCell: View {
                 let shown = Array(stickers.sorted { $0.kg > $1.kg }.prefix(3))
 
                 ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
-                    Image(sticker.imageName).resizable().scaledToFit()
+                    StickerArt.image(sticker.thumbName).resizable().scaledToFit()
                         .frame(width: w - 6, height: h - 14)
                         .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
-                        .shadow(color: .black.opacity(shown.count > 1 ? 0.35 : 0), radius: 1.5, y: 1)
+                        .pileShadow(shown.count > 1)
                         .offset(x: 3, y: 11)
                 }
                 Text("\(Calendar.current.component(.day, from: day))")
@@ -184,5 +193,13 @@ private struct DayCell: View {
     static func tilt(day: Date, index: Int) -> Double {
         let d = Calendar.current.component(.day, from: day)
         return Double((d * 37 + index * 53) % 20) - 10
+    }
+}
+
+private extension View {
+    /// A shadow only where stickers overlap; a shadow of zero opacity still costs an offscreen pass per cell.
+    @ViewBuilder
+    func pileShadow(_ on: Bool) -> some View {
+        if on { shadow(color: .black.opacity(0.35), radius: 1.5, y: 1) } else { self }
     }
 }

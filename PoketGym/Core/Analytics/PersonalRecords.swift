@@ -61,16 +61,21 @@ struct PersonalRecordAnalyzer: Sendable {
     }
 
     func e1RM(of set: WorkoutSet) -> Double? {
-        OneRepMax.epley(weight: MuscleLoadCalculator(exercises: exercises, bodyweightKg: bodyweightKg).effectiveMass(of: set),
-                        reps: set.reps)
+        e1RM(of: set, using: MuscleLoadCalculator(exercises: exercises, bodyweightKg: bodyweightKg))
+    }
+
+    /// One calculator for a whole run of sets; building it per set made a two-year history take 20 ms.
+    private func e1RM(of set: WorkoutSet, using calculator: MuscleLoadCalculator) -> Double? {
+        OneRepMax.epley(weight: calculator.effectiveMass(of: set), reps: set.reps)
     }
 
     /// Per-exercise bests. Ties keep the earliest set.
     func records(for sets: [WorkoutSet]) -> [String: ExerciseRecord] {
         var result: [String: ExerciseRecord] = [:]
-        for set in sets.sorted(by: { $0.date < $1.date }) where exercises[set.exerciseID] != nil {
+        let calculator = MuscleLoadCalculator(exercises: exercises, bodyweightKg: bodyweightKg)
+        for set in Self.oldestFirst(sets) where exercises[set.exerciseID] != nil {
             var r = result[set.exerciseID] ?? ExerciseRecord(exerciseID: set.exerciseID)
-            if let e = e1RM(of: set), e > (r.bestE1RM?.value ?? 0) { r.bestE1RM = .init(value: e, set: set) }
+            if let e = e1RM(of: set, using: calculator), e > (r.bestE1RM?.value ?? 0) { r.bestE1RM = .init(value: e, set: set) }
             if set.weight > 0, set.reps > 0, set.weight > (r.heaviestWeight?.value ?? 0) {
                 r.heaviestWeight = .init(value: set.weight, set: set)
             }
@@ -81,7 +86,19 @@ struct PersonalRecordAnalyzer: Sendable {
     }
 
     func records(for sessions: [WorkoutSession]) -> [String: ExerciseRecord] {
-        records(for: sessions.flatMap(\.sets))
+        // Oldest session first puts the sets in date order already, so `records(for:)` need not sort them.
+        records(for: sessions.sorted { $0.date < $1.date }.flatMap(\.sets))
+    }
+
+    /// The sets by date, oldest first. Sorting thousands of these structs took 20+ ms, so the order is
+    /// only fixed when a single pass finds it wrong.
+    private static func oldestFirst(_ sets: [WorkoutSet]) -> [WorkoutSet] {
+        var previous = Date.distantPast
+        for set in sets {
+            if set.date < previous { return sets.sorted { $0.date < $1.date } }
+            previous = set.date
+        }
+        return sets
     }
 
     /// Records in `session` that beat everything in `history` (sessions dated before it).

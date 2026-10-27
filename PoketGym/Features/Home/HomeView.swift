@@ -150,7 +150,7 @@ struct DayDetailSheet: View {
     private func stickerStrip(_ stickers: [Sticker]) -> some View {
         HStack(spacing: -10) {
             ForEach(Array(stickers.prefix(4).enumerated()), id: \.element.id) { index, sticker in
-                Image(sticker.imageName).resizable().scaledToFit().frame(height: stickers.count == 1 ? 132 : 104)
+                StickerArt.image(sticker.imageName).resizable().scaledToFit().frame(height: stickers.count == 1 ? 132 : 104)
                     .rotationEffect(.degrees(Double(index * 11 % 17) - 8))
                     .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
                     .accessibilityLabel(sticker.nameKo)
@@ -231,10 +231,13 @@ private struct DaySessionCard: View {
         return "\(sticker.nameKo) \(count.formatted())\(sticker.counter)만큼 들었어요!"
     }
 
+    /// Worked out once per change of the data, not on every redraw (typing in the note redraws this card).
     private var records: [NewRecord] {
-        PersonalRecordAnalyzer().newRecords(in: session, history: store.sessions)
-            .filter { $0.kind == .e1RM || $0.kind == .heaviestWeight }
-            .reduce(into: [NewRecord]()) { kept, r in if !kept.contains(where: { $0.exerciseID == r.exerciseID }) { kept.append(r) } }
+        store.memoized("dayRecords.\(session.id)") {
+            PersonalRecordAnalyzer().newRecords(in: session, history: store.sessions)
+                .filter { $0.kind == .e1RM || $0.kind == .heaviestWeight }
+                .reduce(into: [NewRecord]()) { kept, r in if !kept.contains(where: { $0.exerciseID == r.exerciseID }) { kept.append(r) } }
+        }
     }
 
     private var memoField: some View {
@@ -249,8 +252,15 @@ private struct DaySessionCard: View {
         }
         .padding(.top, 8)
         .overlay(alignment: .top) {
-            Rectangle().fill(.primary.opacity(0.18)).frame(height: 1)
-                .mask(HStack(spacing: 3) { ForEach(0..<60, id: \.self) { _ in Rectangle().frame(width: 3) } })
+            DashedRule().stroke(.primary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
         }
+    }
+}
+
+/// A horizontal line through the middle of its frame, for dashed rules (a stroked dash is one path; a mask of
+/// sixty rectangles was an offscreen pass).
+struct DashedRule: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { $0.move(to: CGPoint(x: rect.minX, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
     }
 }
