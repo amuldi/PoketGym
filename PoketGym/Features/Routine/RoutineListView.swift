@@ -3,6 +3,7 @@ import SwiftUI
 /// Routine tab: the weekly plan (which routine on which day), then the routines.
 struct RoutineListView: View {
     @Environment(\.theme) private var theme
+    @Environment(AppNavigator.self) private var navigator
     let store: WorkoutStore
     @State private var showingNew = false
     @State private var showingPrograms = false
@@ -46,6 +47,24 @@ struct RoutineListView: View {
             }
             #endif
         }
+        // A routine deleted from its detail screen can come back for a few seconds.
+        .overlay(alignment: .bottom) {
+            if let deleted = navigator.deletedRoutine {
+                UndoToast(text: "'\(deleted.routine.name)' 루틴을 삭제했어요") {
+                    store.restoreRoutine(deleted)
+                    navigator.deletedRoutine = nil
+                }
+                .padding(.bottom, 96)
+                .task(id: deleted.routine.id) {
+                    try? await Task.sleep(for: .seconds(5))
+                    if navigator.deletedRoutine?.routine.id == deleted.routine.id {
+                        withAnimation { navigator.deletedRoutine = nil }
+                        setPinned(deleted.routine, false)
+                    }
+                }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: navigator.deletedRoutine?.routine.id)
         .sheet(isPresented: $showingNew) {
             NewRoutineView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
@@ -329,87 +348,6 @@ struct RoutineItemsEditor: View {
         let target = index + delta
         guard items.indices.contains(target) else { return }
         items.swapAt(index, target)
-    }
-}
-
-struct RoutineDetailView: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    let routine: Routine
-    let store: WorkoutStore
-    @State private var errorMessage: String?
-    @State private var renaming = false
-    @State private var draftName = ""
-    @State private var showingPicker = false
-    @State private var confirmingDelete = false
-
-    /// The stored version, so edits show right away.
-    private var current: Routine { store.routines.first { $0.id == routine.id } ?? routine }
-
-    private var items: Binding<[RoutineItem]> {
-        Binding(get: { current.items }, set: { new in if !new.isEmpty { try? store.updateRoutine(id: routine.id, items: new) } })
-    }
-
-    var body: some View {
-        let routine = current
-        PGScreen {
-            VStack(alignment: .leading, spacing: 6) {
-                    Button { startRename() } label: {
-                        HStack(spacing: 6) {
-                            Text(routine.name).font(.pg(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                            Image(systemName: "pencil").font(.pg(size: 15, weight: .bold)).opacity(0.5)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("루틴 이름 \(routine.name), 바꾸기")
-                    .accessibilityIdentifier("routine.rename")
-                    MetaLine(["\(routine.items.count)종목", "\(routine.items.reduce(0) { $0 + $1.sets })세트"])
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Start and the exercise list sit close, as one block, under the page's wider section gap.
-            VStack(spacing: 12) {
-                Button(action: start) { Label("운동 시작", systemImage: "play.fill") }
-                    .buttonStyle(PGButtonStyle())
-                    .accessibilityIdentifier("routine.start")
-                RoutineItemsEditor(items: items, store: store, addIdentifier: "routine.addExercise") { showingPicker = true }
-            }
-            if let errorMessage { Text(errorMessage).font(PGFont.caption).foregroundStyle(.red) }
-            Button("루틴 삭제", role: .destructive) { confirmingDelete = true }
-                .font(.pg(size: 13, weight: .bold)).foregroundStyle(.red)
-                .frame(maxWidth: .infinity).padding(.top, 8)
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(theme.bg, for: .navigationBar)
-        .toolbarColorScheme(theme.colorScheme, for: .navigationBar)
-        .alert("루틴 이름", isPresented: $renaming) {
-            TextField("이름", text: $draftName)
-            Button("취소", role: .cancel) {}
-            Button("저장") { try? store.updateRoutine(id: routine.id, name: draftName, items: nil) }
-        }
-        .confirmationDialog("\(routine.name) 루틴을 삭제할까요?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("삭제", role: .destructive) { store.deleteRoutine(id: routine.id); dismiss() }
-        }
-        .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(routine.exerciseIDs), store: store) { exercise in
-                try? store.updateRoutine(id: routine.id, items: current.items + [RoutineItem(exerciseID: exercise.id)])
-            }
-            .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
-        }
-    }
-
-    private func startRename() {
-        draftName = current.name
-        renaming = true
-    }
-
-    private func start() {
-        do {
-            try store.startWorkout(from: current)
-        } catch WorkoutLogError.workoutAlreadyActive {
-            errorMessage = "진행 중인 운동을 먼저 마쳐 주세요"
-        } catch {
-            errorMessage = "운동을 시작할 수 없어요"
-        }
     }
 }
 

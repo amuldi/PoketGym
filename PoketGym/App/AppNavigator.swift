@@ -12,6 +12,10 @@ final class AppNavigator {
     var stuckSticker: String?
     /// Set by a screen that offers "첫 운동 시작"; the root opens the start sheet and clears it.
     var wantsStart = false
+    /// True while a screen shows its own bottom action (the routine detail), so the tab bar steps aside.
+    var hidesTabBar = false
+    /// A routine just deleted from its detail screen; the routine list offers to undo it for a few seconds.
+    var deletedRoutine: WorkoutStore.DeletedRoutine?
 
     init(tab: AppTab = .home, insightPage: InsightsView.Page = .today, myPath: [MyRoute] = []) {
         self.tab = tab

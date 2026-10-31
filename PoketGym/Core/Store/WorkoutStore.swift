@@ -582,6 +582,35 @@ final class WorkoutStore {
         persist { try $0.deleteRoutine(id: id) }
     }
 
+    /// What a routine delete took away, so an undo right after can put all of it back.
+    struct DeletedRoutine: Equatable {
+        let routine: Routine
+        let index: Int
+        let planDays: [Int]
+        let rotationRest: Int?
+    }
+
+    /// Deletes a routine at once and returns what an undo needs.
+    @discardableResult
+    func deleteRoutineForUndo(id: UUID) -> DeletedRoutine? {
+        guard let index = routines.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = DeletedRoutine(routine: routines[index], index: index,
+                                     planDays: weekPlan.filter { $0.value == id }.map(\.key).sorted(),
+                                     rotationRest: rotationRest[id])
+        deleteRoutine(id: id)
+        return removed
+    }
+
+    /// Puts back a routine deleted a moment ago: same id, same place, same plan days.
+    func restoreRoutine(_ deleted: DeletedRoutine) {
+        guard !routines.contains(where: { $0.id == deleted.routine.id }) else { return }
+        routines.insert(deleted.routine, at: min(deleted.index, routines.count))
+        for day in deleted.planDays where weekPlan[day] == nil { weekPlan[day] = deleted.routine.id }
+        rotationRest[deleted.routine.id] = deleted.rotationRest
+        savePlan()
+        persist { try $0.saveRoutine(deleted.routine) }
+    }
+
     // MARK: - Health
 
     func setHealth(_ metrics: HealthMetrics?) { health = metrics }

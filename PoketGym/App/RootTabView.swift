@@ -78,11 +78,15 @@ struct RootTabView: View {
                     .allowsHitTesting(navigator.tab == item)
                     .accessibilityHidden(navigator.tab != item)
             }
-            VStack(spacing: 8) {
-                if workoutStore.activeWorkout != nil, !showingActive {
-                    MiniWorkoutBar(store: workoutStore) { showingActive = true }
+            // Every tab stays alive behind the others, so only the routine tab's own detail may hide the bar.
+            if !(navigator.hidesTabBar && navigator.tab == .routine) {
+                VStack(spacing: 8) {
+                    if workoutStore.activeWorkout != nil, !showingActive {
+                        MiniWorkoutBar(store: workoutStore) { showingActive = true }
+                    }
+                    PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) { start() }
                 }
-                PGTabBar(tab: $navigator.tab, hasActiveWorkout: workoutStore.activeWorkout != nil) { start() }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .overlay(alignment: .top) {

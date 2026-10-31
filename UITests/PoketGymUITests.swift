@@ -23,49 +23,102 @@ final class PoketGymUITests: XCTestCase {
         }
     }
 
-    /// Pressing an exercise card and dragging it down puts it below the next one.
-    func testRoutineExerciseReorderByDrag() {
-        let app = XCUIApplication()
+    private func openRoutineDetail(_ app: XCUIApplication) -> XCUIElementQuery {
         app.launchEnvironment["PG_DEMO"] = "1"
         app.launch()
         tab(app, "routine")
         let routine = app.buttons["routine.가슴과 삼두"]
         XCTAssertTrue(routine.waitForExistence(timeout: 5))
         routine.tap()
-        // Each card has a reorder handle; their order on screen is the order of the exercises.
-        let trash = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'routine.reorder.'"))
-        XCTAssertTrue(trash.element(boundBy: 1).waitForExistence(timeout: 5))
-        let firstID = trash.element(boundBy: 0).identifier, secondID = trash.element(boundBy: 1).identifier
-        // Press the first card's handle and drag it onto the next card.
-        let start = trash.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let end = trash.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.6, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
-        XCTAssertEqual(trash.element(boundBy: 0).identifier, secondID, "the next exercise moved up")
-        XCTAssertEqual(trash.element(boundBy: 1).identifier, firstID, "the dragged exercise moved down")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'routine.item.'"))
+        XCTAssertTrue(cards.element(boundBy: 1).waitForExistence(timeout: 5))
+        return cards
     }
 
-    /// Swiping an exercise card to the left shows a trash button; tapping it takes the exercise out.
-    func testRoutineExerciseSwipeToDelete() {
+    /// Ids of the exercise cards from top to bottom.
+    private func order(_ cards: XCUIElementQuery) -> [String] {
+        cards.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }.map(\.identifier)
+    }
+
+    /// Pressing and holding an exercise card, then dragging it down, puts it below the next one.
+    func testRoutineExerciseReorderByLongPress() {
         let app = XCUIApplication()
-        app.launchEnvironment["PG_DEMO"] = "1"
-        app.launch()
-        tab(app, "routine")
-        let routine = app.buttons["routine.가슴과 삼두"]
-        XCTAssertTrue(routine.waitForExistence(timeout: 5))
-        routine.tap()
-        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'routine.reorder.'"))
-        XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 5))
-        let before = handles.count
-        let firstID = handles.element(boundBy: 0).identifier
-        let window = app.windows.firstMatch.frame
-        let row = handles.element(boundBy: 0).frame
-        let y = row.midY / window.height
-        // Swipe from the right part of the card toward the left, then tap the trash that appears.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: y)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)))
-        screenshot(app, "routine-swipe")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: y)).tap()
-        XCTAssertEqual(handles.count, before - 1, "the exercise was deleted")
-        XCTAssertNotEqual(handles.element(boundBy: 0).identifier, firstID)
+        let cards = openRoutineDetail(app)
+        let before = order(cards)
+        let first = app.buttons[before[0]], second = app.buttons[before[1]]
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.8, thenDragTo: second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)),
+                   withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(1)
+        screenshot(app, "routine-reordered")
+        let after = order(cards)
+        XCTAssertEqual(Array(after.prefix(2)), [before[1], before[0]], "the held card moved below the next one")
+        XCTAssertEqual(Set(after), Set(before), "nothing was lost")
+    }
+
+    /// Swiping a card left takes the exercise out; the toast brings it back; the last one stays.
+    func testRoutineExerciseSwipeToDeleteAndUndo() {
+        let app = XCUIApplication()
+        let cards = openRoutineDetail(app)
+        let before = order(cards)
+        app.buttons[before[0]].swipeLeft()
+        // The swipe button reads "빼기"; depending on the system it is found by its label or its symbol name.
+        let remove = app.buttons.matching(NSPredicate(format: "label == '빼기' OR identifier == 'trash'")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        remove.tap()
+        XCTAssertTrue(app.buttons[before[0]].waitForNonExistence(timeout: 3), "the exercise was taken out")
+        XCTAssertEqual(order(cards), Array(before.dropFirst()))
+        let undo = app.buttons["toast.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        undo.tap()
+        XCTAssertTrue(app.buttons[before[0]].waitForExistence(timeout: 3), "undo put it back")
+        XCTAssertEqual(order(cards), before, "in its old place")
+        // Down to one exercise: the last one is not removed.
+        for id in before.dropLast() {
+            app.buttons[id].swipeLeft()
+            XCTAssertTrue(remove.waitForExistence(timeout: 3)); remove.tap()
+            XCTAssertTrue(app.buttons[id].waitForNonExistence(timeout: 3))
+        }
+        app.buttons[before.last!].swipeLeft()
+        XCTAssertTrue(remove.waitForExistence(timeout: 3)); remove.tap()
+        XCTAssertTrue(app.staticTexts["종목이 하나는 있어야 해요. 루틴을 지우려면 오른쪽 위 휴지통을 눌러요"].waitForExistence(timeout: 3))
+        XCTAssertEqual(cards.count, 1, "the last exercise stays")
+        screenshot(app, "routine-last-exercise")
+    }
+
+    /// Tapping a card opens the wheels; the new sets and reps show on the card.
+    func testRoutineCardEditsSetsAndReps() {
+        let app = XCUIApplication()
+        let cards = openRoutineDetail(app)
+        let id = order(cards)[0]
+        app.buttons[id].tap()
+        let wheels = app.pickerWheels
+        XCTAssertTrue(wheels.element(boundBy: 1).waitForExistence(timeout: 3))
+        wheels.element(boundBy: 0).adjust(toPickerWheelValue: "5 세트")
+        wheels.element(boundBy: 1).adjust(toPickerWheelValue: "12 회")
+        screenshot(app, "routine-sets-reps")
+        app.buttons["setsReps.done"].tap()
+        XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons[id].label.contains("5세트 12회"), app.buttons[id].label)
+    }
+
+    /// The name changes in place; the red trash deletes at once and the list offers an undo.
+    func testRoutineRenameInPlaceAndDeleteWithUndo() {
+        let app = XCUIApplication()
+        _ = openRoutineDetail(app)
+        app.buttons["routine.rename"].tap()
+        let field = app.textFields["routine.nameField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + "밀기 A\n")
+        XCTAssertTrue(app.buttons["routine.rename"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["routine.rename"].label.contains("밀기 A"))
+        app.buttons["routine.delete"].tap()
+        XCTAssertTrue(app.buttons["routine.밀기 A"].waitForNonExistence(timeout: 5), "deleted at once")
+        let undo = app.buttons["toast.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        screenshot(app, "routine-deleted-toast")
+        undo.tap()
+        XCTAssertTrue(app.buttons["routine.밀기 A"].waitForExistence(timeout: 3), "undo brought it back")
     }
 
     func testWorkoutFlowFromStartToResult() {
