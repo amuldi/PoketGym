@@ -53,9 +53,10 @@ struct ProgressionAdvisor: Sendable {
     /// `targetReps`: the routine's reps for the exercise, if it has one.
     func suggestion(for exerciseID: String, sessions: [WorkoutSession], reviews: [UUID: SessionReview],
                     targetReps: Int? = nil) -> ProgressionSuggestion? {
-        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID && !$0.isWarmup } }).max(by: { $0.date < $1.date })
+        // Warm-ups and drop sets are not what the next working weight is built on; cardio has no weight to raise.
+        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID && !$0.isWarmup && !$0.isDrop && !$0.isCardio } }).max(by: { $0.date < $1.date })
         else { return nil }
-        let sets = last.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup }
+        let sets = last.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup && !$0.isDrop && !$0.isCardio }
         guard let top = sets.map(\.weight).max() else { return nil }
         let working = sets.filter { $0.weight == top }
         let target = targetReps ?? working.first?.reps ?? 0

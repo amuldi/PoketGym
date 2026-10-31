@@ -17,6 +17,8 @@ struct ActiveWorkoutView: View {
     @State private var removing: String?
     @State private var editing: EditTarget?
     @State private var confirmingFinish = false
+    /// Exercise whose trend is open from the card menu.
+    @State private var historyID: String?
     /// Value a tile had when a vertical swipe on it began.
     @State private var swipeStart: Double?
     @AppStorage("restSeconds") private var restSeconds = 90
@@ -40,6 +42,10 @@ struct ActiveWorkoutView: View {
     private var rest: RestTimer? { get { draft.rest } nonmutating set { draft.rest = newValue } }
     /// The working set just logged, waiting for an optional RPE during the rest.
     private var rpeSetID: UUID? { get { draft.rpeSetID } nonmutating set { draft.rpeSetID = newValue } }
+
+    private func isCardio(_ id: String) -> Bool { store.exercise(id: id)?.isCardio == true }
+
+    struct HistoryTarget: Identifiable { let id: String }
 
     /// The planned row whose weight and reps the input sheet edits.
     struct EditTarget: Identifiable, Hashable {
@@ -93,6 +99,14 @@ struct ActiveWorkoutView: View {
         .onChange(of: store.activeWorkout == nil) { _, ended in if ended { RestAlerts.clear() } }
         .animation(.snappy, value: selected)
         .sheet(item: $editing) { target in inputSheet(target) }
+        .sheet(item: Binding(get: { historyID.map(HistoryTarget.init) }, set: { historyID = $0?.id })) { target in
+            NavigationStack {
+                if let exercise = store.exercise(id: target.id) { ExerciseDetailView(exercise: exercise, store: store) }
+            }
+            .environment(\.theme, theme)
+            .preferredColorScheme(theme.colorScheme)
+            .presentationDetents([.large])
+        }
         #if DEBUG
         // Design review: PG_REST=84 opens with that many seconds of rest left.
         .task {
@@ -267,8 +281,15 @@ struct ActiveWorkoutView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(PGFont.bodyBold).lineLimit(1)
-                    Text(finished ? "완료" : pending.first.map { "다음  \(draftText($0))" } ?? "세트 없음")
-                        .font(.pg(size: 12)).lineLimit(1).muted()
+                    HStack(spacing: 6) {
+                        if let partner = draft.supersets[id] {
+                            Label("슈퍼세트 · \(store.exercise(id: partner)?.displayName ?? partner)", systemImage: "link")
+                                .font(.pg(size: 11, weight: .bold)).lineLimit(1)
+                        } else {
+                            Text(finished ? "완료" : pending.first.map { "다음  \(draftText($0))" } ?? "세트 없음")
+                                .font(.pg(size: 12)).lineLimit(1).muted()
+                        }
+                    }
                 }
                 Spacer(minLength: 8)
                 ProgressMark(done: done, total: total)
@@ -293,6 +314,11 @@ struct ActiveWorkoutView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(.pg(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     CheerLine(text: cheer(done: done, pending: pending, previous: previous, hasRecord: prIndex != nil))
+                    if let partner = draft.supersets[id] {
+                        Label("\(store.exercise(id: partner)?.displayName ?? partner)와 슈퍼세트", systemImage: "link")
+                            .font(.pg(size: 12, weight: .bold)).lineLimit(1).muted()
+                            .accessibilityIdentifier("workout.supersetBadge")
+                    }
                 }
                 Spacer(minLength: 4)
                 Menu {
@@ -314,6 +340,9 @@ struct ActiveWorkoutView: View {
                         Label(ExerciseNotes.note(for: id) == nil ? "메모 고정" : "메모 고치기", systemImage: "pin")
                     }
                     .accessibilityIdentifier("workout.note")
+                    supersetMenu(id, workout: workout)
+                    Button { historyID = id } label: { Label("기록 추이 보기", systemImage: "chart.xyaxis.line") }
+                        .accessibilityIdentifier("workout.history")
                     Button(role: .destructive) { removing = id } label: { Label("종목 빼기", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.pg(size: 17, weight: .bold))
@@ -343,8 +372,8 @@ struct ActiveWorkoutView: View {
             HStack(spacing: Row.gap) {
                 Text("세트").lineLimit(1).minimumScaleFactor(0.6).frame(width: Row.number, alignment: .leading)
                 Text("지난번").frame(maxWidth: .infinity, alignment: .leading)
-                Text(WeightUnit.current.symbol).frame(width: Row.weight)
-                Text("회").frame(width: Row.reps)
+                Text(isCardio(id) ? "분" : WeightUnit.current.symbol).frame(width: Row.weight)
+                Text(isCardio(id) ? "km" : "회").frame(width: Row.reps)
                 Color.clear.frame(width: Row.check, height: 1)
             }
             .font(.pg(size: 11, weight: .bold)).lineLimit(1).muted()
@@ -367,7 +396,7 @@ struct ActiveWorkoutView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("workout.addSet")
                 // Everything left of this exercise logged in one go, e.g. when the sets were done as planned.
-                if !pending.isEmpty {
+                if !pending.isEmpty, !isCardio(id) {
                     Button { completeExercise(id) } label: {
                         Label("종목 전체 완료", systemImage: "checkmark.circle").font(.pg(size: 14, weight: .bold))
                             .lineLimit(1).minimumScaleFactor(0.8)
@@ -388,6 +417,9 @@ struct ActiveWorkoutView: View {
     private var progress: Color { surface == .flat ? theme.bgBar : theme.cardBar }
 
     private func cheer(done: [WorkoutSet], pending: [SetDraft], previous: [WorkoutSet], hasRecord: Bool) -> String {
+        if done.contains(where: \.isCardio) || pending.contains(where: { $0.minutes != nil }) {
+            return pending.isEmpty ? "기록 완료" : "시간과 거리를 적고 체크하세요"
+        }
         if hasRecord {
             guard let best = previous.max(by: { $0.weight < $1.weight }) else { return "새 기록이에요" }
             return "새 기록, 지난번 최고 \(best.weight.kgText)"
@@ -414,15 +446,20 @@ struct ActiveWorkoutView: View {
 
     private func doneRow(number: Int, previous: [WorkoutSet], set: WorkoutSet, isRecord: Bool) -> some View {
         HStack(spacing: Row.gap) {
-            setNumber(number, warmup: set.isWarmup).frame(width: Row.number, alignment: .leading).muted()
+            setNumber(number, warmup: set.isWarmup, drop: set.isDrop).frame(width: Row.number, alignment: .leading).muted()
             VStack(alignment: .leading, spacing: 1) {
                 previousLabel(previous, number)
                 if let rpe = set.rpe {
                     Text("RPE \(rpe.formatted(.number.precision(.fractionLength(0...1))))").font(.pg(size: 11, weight: .bold)).monospacedDigit()
                 }
             }
-            valueTile(Text(set.weight.weightNumber), done: true).frame(width: Row.weight)
-            valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
+            if set.isCardio {
+                valueTile(Text(Self.minutesText(set.durationSeconds.map { $0 / 60 })), done: true).frame(width: Row.weight)
+                valueTile(Text(Self.kmText(set.distanceKm)), done: true).frame(width: Row.reps)
+            } else {
+                valueTile(Text(set.weight.weightNumber), done: true).frame(width: Row.weight)
+                valueTile(Text("\(set.reps)"), done: true).frame(width: Row.reps)
+            }
             Button { editSet(set) } label: {
                 CheckCircle(state: .done)
                     // The record belongs to the set that broke it, so the badge sits on its check.
@@ -433,27 +470,36 @@ struct ActiveWorkoutView: View {
                 .accessibilityLabel("세트 \(number + 1) 완료 취소")
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("세트 \(number + 1), \(set.weight.weightNumber)\(WeightUnit.current.spoken) \(set.reps)회, 완료")
+        .accessibilityLabel(set.isCardio ? "기록 \(number + 1), \(Self.minutesText(set.durationSeconds.map { $0 / 60 }))분 \(Self.kmText(set.distanceKm))킬로미터, 완료"
+                            : "세트 \(number + 1), \(set.weight.weightNumber)\(WeightUnit.current.spoken) \(set.reps)회\(set.isDrop ? " 드롭" : ""), 완료")
     }
 
     private func pendingRow(_ id: String, offset: Int, number: Int, previous: [WorkoutSet], isCurrent: Bool) -> some View {
         HStack(spacing: Row.gap) {
             let draft = plan(for: id)[safe: offset]
-            // Tapping the number marks a warm-up (W), the way the set column works on paper.
-            Button { setDraft(id, offset, carry: false) { $0.isWarmup.toggle() } } label: {
-                setNumber(number, warmup: draft?.isWarmup == true)
+            // Tapping the number cycles the kind the way the set column works on paper: 1 -> W (warm-up) -> D (drop) -> 1.
+            Button { setDraft(id, offset, carry: false) { Self.cycleKind(&$0) } } label: {
+                setNumber(number, warmup: draft?.isWarmup == true, drop: draft?.isDrop == true)
                     .frame(width: Row.number, height: Row.height, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(isCardio(id))
             .foregroundStyle(isCurrent ? AnyShapeStyle(progress) : AnyShapeStyle(.primary.opacity(0.5)))
-            .accessibilityLabel(draft?.isWarmup == true ? "워밍업 세트" : "세트 \(number + 1)")
-            .accessibilityHint(draft?.isWarmup == true ? "눌러서 본 세트로" : "눌러서 워밍업으로")
+            .accessibilityLabel(draft?.isWarmup == true ? "워밍업 세트" : draft?.isDrop == true ? "드롭 세트" : "세트 \(number + 1)")
+            .accessibilityHint(draft?.isWarmup == true ? "눌러서 드롭 세트로" : draft?.isDrop == true ? "눌러서 본 세트로" : "눌러서 워밍업으로")
             .accessibilityIdentifier("workout.setKind.\(id).\(offset)")
             previousLabel(previous, number)
-            inputTile(WeightUnit.current.number(draft?.weight ?? 0), id: id, offset: offset, isCurrent: isCurrent, kind: "weight")
-                .frame(width: Row.weight)
-            inputTile("\(draft?.reps ?? 0)", id: id, offset: offset, isCurrent: isCurrent, kind: "reps")
-                .frame(width: Row.reps)
+            if isCardio(id) {
+                cardioTile(Self.minutesText(draft?.minutes), id: id, offset: offset, isCurrent: isCurrent, label: "시간")
+                    .frame(width: Row.weight)
+                cardioTile(Self.kmText(draft?.km), id: id, offset: offset, isCurrent: isCurrent, label: "거리")
+                    .frame(width: Row.reps)
+            } else {
+                inputTile(WeightUnit.current.number(draft?.weight ?? 0), id: id, offset: offset, isCurrent: isCurrent, kind: "weight")
+                    .frame(width: Row.weight)
+                inputTile("\(draft?.reps ?? 0)", id: id, offset: offset, isCurrent: isCurrent, kind: "reps")
+                    .frame(width: Row.reps)
+            }
             // The circle logs this row, the same as the dock button does for the current one.
             Button { log(id, offset: offset) } label: { CheckCircle(state: isCurrent ? .current : .waiting) }
                 .buttonStyle(.plain)
@@ -465,9 +511,61 @@ struct ActiveWorkoutView: View {
         }
     }
 
-    private func setNumber(_ number: Int, warmup: Bool) -> some View {
+    private func setNumber(_ number: Int, warmup: Bool, drop: Bool = false) -> some View {
         Group {
-            if warmup { Text("W").font(.pg(size: 15, weight: .black)) } else { Text("\(number + 1)").font(PGFont.display(17)) }
+            if warmup { Text("W").font(.pg(size: 15, weight: .black)) }
+            else if drop { Text("D").font(.pg(size: 15, weight: .black)) }
+            else { Text("\(number + 1)").font(PGFont.display(17)) }
+        }
+    }
+
+    /// Working -> warm-up -> drop -> working.
+    private static func cycleKind(_ row: inout SetDraft) {
+        if row.isWarmup { row.isWarmup = false; row.isDrop = true }
+        else if row.isDrop { row.isDrop = false }
+        else { row.isWarmup = true }
+    }
+
+    static func minutesText(_ minutes: Double?) -> String {
+        guard let minutes, minutes > 0 else { return "-" }
+        return minutes.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    static func kmText(_ km: Double?) -> String {
+        guard let km, km > 0 else { return "-" }
+        return km.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    /// A cardio row's time or distance; tap opens the cardio input.
+    private func cardioTile(_ value: String, id: String, offset: Int, isCurrent: Bool, label: String) -> some View {
+        Button { open(id, offset) } label: {
+            Text(value).font(PGFont.display(20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity).frame(height: Row.height)
+                .background(.primary.opacity(isCurrent ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label) \(value)")
+        .accessibilityHint("눌러서 바꾸기")
+        .accessibilityIdentifier("cardio.\(label).\(offset)")
+    }
+
+    /// Pair with the next exercise in the list, or undo the pair.
+    @ViewBuilder
+    private func supersetMenu(_ id: String, workout: ActiveWorkout) -> some View {
+        if draft.supersets[id] != nil {
+            Button { draft.unpair(id) } label: { Label("슈퍼세트 풀기", systemImage: "link.badge.plus") }
+                .accessibilityIdentifier("workout.unpair")
+        } else if !isCardio(id) {
+            let others = workout.exerciseIDs.filter { $0 != id && !isCardio($0) }
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others, id: \.self) { other in
+                        Button(store.exercise(id: other)?.displayName ?? other) { draft.pair(id, other) }
+                    }
+                } label: { Label("슈퍼세트로 묶기", systemImage: "link") }
+                .accessibilityIdentifier("workout.superset")
+            }
         }
     }
 
@@ -534,7 +632,24 @@ struct ActiveWorkoutView: View {
         editing = EditTarget(exerciseID: id, offset: offset)
     }
 
+    @ViewBuilder
     private func inputSheet(_ target: EditTarget) -> some View {
+        if isCardio(target.exerciseID) {
+            let id = target.exerciseID, offset = target.offset
+            CardioInputSheet(
+                exerciseName: store.exercise(id: id)?.displayName ?? id,
+                minutes: Binding(get: { plan(for: id)[safe: offset]?.minutes ?? 0 },
+                                 set: { v in setDraft(id, offset, carry: false) { $0.minutes = max(v, 0) } }),
+                km: Binding(get: { plan(for: id)[safe: offset]?.km ?? 0 },
+                            set: { v in setDraft(id, offset, carry: false) { $0.km = max(v, 0) } }))
+            .environment(\.theme, theme)
+            .preferredColorScheme(theme.colorScheme)
+        } else {
+            strengthInputSheet(target)
+        }
+    }
+
+    private func strengthInputSheet(_ target: EditTarget) -> some View {
         let id = target.exerciseID, offset = target.offset
         let exercise = store.exercise(id: id)
         let done = store.activeWorkout?.sets(for: id) ?? []
@@ -594,10 +709,14 @@ struct ActiveWorkoutView: View {
     private func prevText(_ previous: [WorkoutSet], _ index: Int) -> String {
         guard index < previous.count else { return "-" }
         let p = previous[index]
-        return "\(p.weight.kgText) × \(p.reps)"
+        if p.isCardio { return "\(Self.minutesText(p.durationSeconds.map { $0 / 60 }))분 \(Self.kmText(p.distanceKm))km" }
+        return "\(p.weight.kgText) × \(p.reps)\(p.isDrop ? " D" : "")"
     }
 
     private func draftText(_ draft: SetDraft) -> String {
+        if let minutes = draft.minutes {
+            return draft.km.map { "\(Self.minutesText(minutes))분 · \(Self.kmText($0))km" } ?? "\(Self.minutesText(minutes))분"
+        }
         // No history means a 0 kg draft; "0kg" would read as a logged weight.
         guard let weight = draft.weight, weight > 0 else { return "\(draft.reps ?? 0)회" }
         return "\(weight.kgText) × \(draft.reps ?? 0)"
@@ -680,7 +799,7 @@ struct ActiveWorkoutView: View {
         if let draft = pending[safe: index] {
             dockButton(id: "workout.checkSet", action: { log(id, offset: index) }) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(workout.sets(for: id).count + index + 1)세트 완료").font(.pg(size: 18, weight: .black))
+                    Text(isCardio(id) ? "기록 완료" : "\(workout.sets(for: id).count + index + 1)세트 완료").font(.pg(size: 18, weight: .black))
                     Text(draftText(draft)).font(.pg(size: 13, weight: .bold)).opacity(0.75)
                 }
             }
@@ -722,6 +841,12 @@ struct ActiveWorkoutView: View {
         if let rows = plans[id] { return rows }
         let done = store.activeWorkout?.sets(for: id) ?? []
         let previous = previousSets(for: id)
+        // Cardio: one entry, last time's time and distance (20 minutes the first time).
+        if isCardio(id) {
+            guard done.isEmpty else { return [] }
+            let last = previous.last
+            return [SetDraft(weight: 0, reps: 1, minutes: last?.durationSeconds.map { $0 / 60 } ?? 20, km: last?.distanceKm)]
+        }
         let target = store.activeWorkout?.routineName.flatMap { name in store.routines.first { $0.name == name } }?.item(for: id)
         let total = target?.sets ?? max(previous.count, 3)
         guard done.count < total else { return [] }
@@ -731,6 +856,9 @@ struct ActiveWorkoutView: View {
             let warmup = index < previous.count && previous[index].isWarmup
             // A routine's target weight wins for working sets; otherwise last time's weight.
             let weight = warmup ? reference?.weight : target?.weightKg ?? reference?.weight
+            // Last time's drop sets come back as drop sets with their own lighter weight.
+            let drop = index < previous.count && previous[index].isDrop
+            if drop { return SetDraft(weight: reference?.weight ?? 0, reps: reference?.reps ?? 10, isDrop: true) }
             return SetDraft(weight: weight ?? 0, reps: warmup ? reference?.reps ?? 10 : target?.reps ?? reference?.reps ?? 10,
                             isWarmup: warmup)
         }
@@ -741,14 +869,20 @@ struct ActiveWorkoutView: View {
         guard rows.indices.contains(offset) else { return }
         change(&rows[offset])
         // A weight change carries to the working sets after it, the way people actually load the bar.
-        if carry, !rows[offset].isWarmup {
-            for later in rows.indices where later > offset && !rows[later].isWarmup { rows[later].weight = rows[offset].weight }
+        if carry, !rows[offset].isWarmup, !rows[offset].isDrop {
+            for later in rows.indices where later > offset && !rows[later].isWarmup && !rows[later].isDrop { rows[later].weight = rows[offset].weight }
         }
         plans[id] = rows
     }
 
     private func addRow(_ id: String) {
         var rows = plan(for: id)
+        if isCardio(id) {
+            let last = rows.last ?? store.activeWorkout?.sets(for: id).last.map { SetDraft(minutes: $0.durationSeconds.map { $0 / 60 }, km: $0.distanceKm) }
+            rows.append(SetDraft(weight: 0, reps: 1, minutes: last?.minutes ?? 10, km: nil))
+            plans[id] = rows
+            return
+        }
         let last = rows.last ?? store.activeWorkout?.sets(for: id).last.map { SetDraft(weight: $0.weight, reps: $0.reps) } ?? SetDraft(weight: 0, reps: 10)
         rows.append(SetDraft(weight: last.weight, reps: last.reps))
         plans[id] = rows
@@ -773,19 +907,42 @@ struct ActiveWorkoutView: View {
         var rows = plan(for: id)
         guard rows.indices.contains(offset) else { return }
         let draft = rows[offset]
-        guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup) else { return }
-        rpeSetID = set.isWarmup ? nil : set.id
+        guard let set = try? addSet(id, draft) else { return }
+        rpeSetID = set.isWarmup || set.isCardio ? nil : set.id
         rows.remove(at: offset)
         plans[id] = rows
         current[id] = min(offset, max(rows.count - 1, 0))
+        afterSet(id, nextIsDrop: rows[safe: current[id] ?? 0]?.isDrop == true, wasCardio: set.isCardio)
+    }
+
+    private func addSet(_ id: String, _ draft: SetDraft) throws -> WorkoutSet {
+        if isCardio(id) {
+            return try store.addSet(exerciseID: id, weight: 0, reps: 1, durationSeconds: (draft.minutes ?? 0) * 60, distanceKm: draft.km)
+        }
+        return try store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup, isDrop: draft.isDrop)
+    }
+
+    /// What comes after a logged set: straight on to a drop set or the superset partner, otherwise the rest timer.
+    private func afterSet(_ id: String, nextIsDrop: Bool, wasCardio: Bool) {
+        if nextIsDrop || wasCardio { rest = nil; return }
+        if let partner = draft.supersets[id], let workout = store.activeWorkout {
+            let mine = workout.sets(for: id).count, theirs = workout.sets(for: partner).count
+            // The partner is behind: go do its set now, no rest in between.
+            if !plan(for: partner).isEmpty, theirs < mine {
+                rest = nil
+                selected = partner
+                return
+            }
+            // The pair is level: rest, then start the pair again from the one that leads the list.
+            let first = workout.exerciseIDs.first { $0 == id || $0 == partner } ?? id
+            if !plan(for: first).isEmpty { selected = first }
+        }
         rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
     }
 
     /// Logs every remaining planned row of one exercise.
     private func completeExercise(_ id: String) {
-        for draft in plan(for: id) {
-            _ = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup)
-        }
+        for draft in plan(for: id) { _ = try? addSet(id, draft) }
         plans[id] = []
         rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
         // Open the next exercise that still has sets; the finished one folds up behind it.
@@ -799,7 +956,8 @@ struct ActiveWorkoutView: View {
         var rows = plan(for: set.exerciseID)
         store.removeSet(id: set.id)
         if rpeSetID == set.id { rpeSetID = nil }
-        rows.insert(SetDraft(weight: set.weight, reps: set.reps, isWarmup: set.isWarmup), at: 0)
+        rows.insert(SetDraft(weight: set.weight, reps: set.reps, isWarmup: set.isWarmup, isDrop: set.isDrop,
+                             minutes: set.durationSeconds.map { $0 / 60 }, km: set.distanceKm), at: 0)
         plans[set.exerciseID] = rows
         current[set.exerciseID] = 0
         selected = set.exerciseID

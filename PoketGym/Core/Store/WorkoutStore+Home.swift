@@ -68,6 +68,25 @@ extension WorkoutStore {
         return byExercise[exerciseID] ?? []
     }
 
+    /// One exercise across every session, oldest first: the numbers its trend graph draws.
+    func exerciseHistory(_ exerciseID: String) -> [ExerciseSessionPoint] {
+        memoized("history.\(exerciseID)") {
+            let analyzer = PersonalRecordAnalyzer(exercises: ExerciseLibrary.byID, bodyweightKg: latestBodyweightKg)
+            return sessions.reversed().compactMap { session -> ExerciseSessionPoint? in
+                let sets = session.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup }
+                guard !sets.isEmpty else { return nil }
+                if sets.contains(where: \.isCardio) {
+                    let minutes = sets.compactMap(\.durationSeconds).reduce(0, +) / 60
+                    let km = sets.compactMap(\.distanceKm).reduce(0, +)
+                    return ExerciseSessionPoint(date: session.date, topWeight: 0, e1RM: nil, volume: 0, minutes: minutes, km: km > 0 ? km : nil)
+                }
+                return ExerciseSessionPoint(date: session.date, topWeight: sets.map(\.weight).max() ?? 0,
+                                            e1RM: sets.compactMap(analyzer.e1RM(of:)).max(),
+                                            volume: sets.reduce(0) { $0 + $1.volume }, minutes: nil, km: nil)
+            }
+        }
+    }
+
     func sessions(on day: Date, calendar: Calendar = .current) -> [WorkoutSession] {
         sessions.filter { calendar.isDate($0.date, inSameDayAs: day) }
     }
@@ -114,4 +133,18 @@ extension WorkoutStore {
             .prefix(limit)
             .compactMap { StickerCatalog.byID[$0] }
     }
+}
+
+/// One session's numbers for one exercise.
+struct ExerciseSessionPoint: Identifiable, Equatable, Sendable {
+    let date: Date
+    /// Heaviest working set, kg.
+    let topWeight: Double
+    let e1RM: Double?
+    let volume: Double
+    /// Cardio only.
+    let minutes: Double?
+    let km: Double?
+
+    var id: Date { date }
 }

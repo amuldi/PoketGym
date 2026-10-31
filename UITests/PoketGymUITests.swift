@@ -158,30 +158,44 @@ final class PoketGymUITests: XCTestCase {
         screenshot(app, "home-after")
     }
 
-    /// A first launch walks through the four pages and lands on Home with the chosen program planned.
+    /// A first launch walks through the intro and the setup and lands on Home with the recommended program planned.
     func testOnboardingSetsUpTheFirstLaunch() {
         let app = XCUIApplication()
         app.launchEnvironment = ["PG_DEMO": "empty", "PG_ONBOARDING": "1"]
         app.launch()
         let next = app.buttons["onboarding.next"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        screenshot(app, "onboarding-welcome")
+        screenshot(app, "onboarding-stickers")
         next.tap()
-        let name = app.textFields["onboarding.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap()
-        name.typeText("테스터")
         next.tap()
-        let split = app.buttons["onboarding.program.3분할"]
-        XCTAssertTrue(split.waitForExistence(timeout: 3))
-        split.tap()
-        screenshot(app, "onboarding-program")
+        XCTAssertTrue(app.buttons["onboarding.restore"].waitForExistence(timeout: 3))
+        screenshot(app, "onboarding-features")
+        next.tap()
+        app.buttons["onboarding.goal.muscle"].tap()
+        next.tap()
+        app.buttons["onboarding.exp.1"].tap()
+        next.tap()
+        XCTAssertFalse(next.isEnabled, "the body page needs height, weight and age")
+        for (field, value) in [("height", "175"), ("weight", "70"), ("age", "30")] {
+            let input = app.textFields["onboarding.field.\(field)"]
+            input.tap()
+            input.typeText(value)
+        }
+        app.buttons["남자"].tap()
+        screenshot(app, "onboarding-body")
+        XCTAssertTrue(next.isEnabled)
+        next.tap()
+        XCTAssertTrue(app.buttons["onboarding.day.4"].waitForExistence(timeout: 3))
+        next.tap()
+        let bench = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "바벨 벤치 프레스")).firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 3), "the push day of a 3-day plan is shown first")
+        screenshot(app, "onboarding-result")
         next.tap()
         XCTAssertTrue(app.buttons["onboarding.health"].waitForExistence(timeout: 3) || app.staticTexts["이 기기에서는 건강 앱을 쓸 수 없어요"].exists)
         next.tap()
         XCTAssertTrue(app.buttons["tab.home"].waitForExistence(timeout: 5))
         tab(app, "routine")
-        XCTAssertTrue(app.staticTexts["하체와 어깨"].waitForExistence(timeout: 5), "the 3-split routines replaced the starter ones")
+        XCTAssertTrue(app.staticTexts["당기기"].waitForExistence(timeout: 5), "the recommended routines replaced the starter ones")
     }
 
     /// A workout written down afterwards from the calendar day sheet shows up on that day.
@@ -210,6 +224,85 @@ final class PoketGymUITests: XCTestCase {
         app.buttons["editor.save"].tap()
         XCTAssertTrue(app.buttons["day.edit"].waitForExistence(timeout: 5), "the day now has a workout")
         screenshot(app, "day-after-add")
+    }
+
+    /// The routine tab's program finder lists programs by group, searches, and starts one.
+    func testProgramPickerLists5x5() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "routine"]
+        app.launch()
+        let programs = app.buttons["routine.programs"]
+        XCTAssertTrue(programs.waitForExistence(timeout: 5))
+        programs.tap()
+        XCTAssertTrue(app.buttons["program.5×5 스트렝스"].waitForExistence(timeout: 5))
+        screenshot(app, "programs")
+        let search = app.textFields["program.search"]
+        search.tap()
+        search.typeText("덤벨")
+        XCTAssertTrue(app.buttons["program.덤벨 전신 3일"].waitForExistence(timeout: 3))
+        screenshot(app, "programs-search")
+        app.buttons["검색어 지우기"].tap()
+        app.buttons["program.5×5 스트렝스"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["5×5 A"].waitForExistence(timeout: 3))
+        screenshot(app, "program-detail")
+        app.buttons["program.start"].tap()
+        XCTAssertTrue(app.buttons["바꾸기"].waitForExistence(timeout: 3))
+        app.buttons["바꾸기"].tap()
+        XCTAssertTrue(app.staticTexts["5×5 A"].waitForExistence(timeout: 5))
+        screenshot(app, "programs-applied")
+    }
+
+    /// An exercise's page from the library shows how it has gone.
+    func testExerciseTrendFromLibrary() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_TAB": "routine"]
+        app.launch()
+        let library = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "운동 라이브러리")).firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
+        let search = app.textFields["exercise.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.typeText("barbell bench press")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "바벨 벤치 프레스")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["기록 추이"].waitForExistence(timeout: 5))
+        screenshot(app, "exercise-trend")
+    }
+
+    /// Cardio logs minutes and km; a set number cycles 1 -> W -> D; two exercises pair as a superset.
+    func testCardioDropSetAndSuperset() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_SCREEN": "workout"]
+        app.launch()
+        let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "workout.setKind.")).firstMatch
+        XCTAssertTrue(kind.waitForExistence(timeout: 8))
+        kind.tap()   // W
+        kind.tap()   // D
+        XCTAssertTrue(app.buttons["드롭 세트"].waitForExistence(timeout: 3))
+        app.buttons["workout.exerciseMenu"].firstMatch.tap()
+        let superset = app.buttons["workout.superset"]
+        XCTAssertTrue(superset.waitForExistence(timeout: 3))
+        superset.tap()
+        // The submenu lists the other exercises by name; the demo routine's second one is the leg press.
+        let partner = app.buttons["45도 레그프레스"]
+        XCTAssertTrue(partner.waitForExistence(timeout: 3))
+        partner.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "슈퍼세트")).firstMatch.waitForExistence(timeout: 3))
+        screenshot(app, "drop-superset")
+
+        app.buttons["workout.addExercise"].firstMatch.tap()
+        let search = app.textFields["exercise.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("run")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "런")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["cardio.시간.0"].waitForExistence(timeout: 5))
+        app.buttons["cardio.시간.0"].tap()
+        XCTAssertTrue(app.textFields["cardio.km"].waitForExistence(timeout: 5))
+        app.textFields["cardio.km"].tap()
+        app.textFields["cardio.km"].typeText("5")
+        screenshot(app, "cardio-input")
+        app.buttons["cardio.done"].tap()
+        screenshot(app, "cardio-row")
     }
 
     /// Every share template can be picked by tapping its thumbnail, not just the name under it.

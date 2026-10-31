@@ -194,7 +194,7 @@ final class CompletionPassTests: XCTestCase {
     func testCSVHasOneRowPerSet() {
         let store = WorkoutStore()
         let lines = store.setsCSV().split(separator: "\n")
-        XCTAssertEqual(lines.first, "date,exercise_id,exercise,weight_kg,reps,warmup,rpe")
+        XCTAssertEqual(lines.first, "date,exercise_id,exercise,weight_kg,reps,warmup,rpe,drop,minutes,km")
         XCTAssertEqual(lines.count - 1, store.sessions.reduce(0) { $0 + $1.sets.count })
     }
 

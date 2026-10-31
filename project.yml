@@ -24,6 +24,7 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.com.poketgym.app]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.poketgym.app
@@ -43,6 +44,10 @@ targets:
     type: app-extension
     platform: iOS
     sources: [Widgets, Shared]
+    entitlements:
+      path: Widgets/PoketGymWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.poketgym.app]
     info:
       path: Widgets/Info.plist
       properties:

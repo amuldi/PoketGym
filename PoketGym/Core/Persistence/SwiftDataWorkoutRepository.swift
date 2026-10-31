@@ -141,10 +141,12 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
                 row.reps = set.reps
                 row.isWarmup = set.isWarmup
                 row.rpe = set.rpe
+                row.copyExtras(from: set)
             } else {
                 let row = SetRecord(id: set.id, exerciseID: set.exerciseID, weight: set.weight, reps: set.reps, date: set.date, order: index)
                 row.isWarmup = set.isWarmup
                 row.rpe = set.rpe
+                row.copyExtras(from: set)
                 context.insert(row)
                 record.sets.append(row)
             }
@@ -232,6 +234,7 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
                                       reps: set.reps, date: set.date, order: index)
             setRecord.isWarmup = set.isWarmup
             setRecord.rpe = set.rpe
+            setRecord.copyExtras(from: set)
             context.insert(setRecord)
             record.sets.append(setRecord)
         }
@@ -250,7 +253,8 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
     private static func domainSets(_ record: SessionRecord) -> [WorkoutSet] {
         record.sets.sorted { $0.order < $1.order }.map {
             WorkoutSet(id: $0.id, exerciseID: $0.exerciseID, weight: $0.weight, reps: $0.reps, date: $0.date,
-                       isWarmup: $0.isWarmup, rpe: $0.rpe)
+                       isWarmup: $0.isWarmup, rpe: $0.rpe, isDrop: $0.isDrop,
+                       durationSeconds: $0.durationSeconds, distanceKm: $0.distanceKm)
         }
     }
 
@@ -263,5 +267,14 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
     private static func orderedUnique(_ ids: [String]) -> [String] {
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }
+    }
+}
+
+private extension SetRecord {
+    /// Fields added after warm-ups and RPE.
+    func copyExtras(from set: WorkoutSet) {
+        isDrop = set.isDrop
+        durationSeconds = set.durationSeconds
+        distanceKm = set.distanceKm
     }
 }

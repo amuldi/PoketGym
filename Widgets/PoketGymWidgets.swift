@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct PoketGymWidgets: WidgetBundle {
-    var body: some Widget { RestLiveActivity() }
+    var body: some Widget {
+        RestLiveActivity()
+        WeekWidget()
+    }
 }
 
 /// Rest countdown while the app is in the background: big remaining time, the exercise and what

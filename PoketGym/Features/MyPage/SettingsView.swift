@@ -153,24 +153,8 @@ struct SettingsView: View {
 
     private var divider: some View { Divider().overlay(.primary.opacity(0.12)) }
 
-    /// Reads a backup chosen in Files and merges it; says what was added, or what went wrong.
     private func restore(_ result: Result<URL, Error>) {
-        do {
-            let url = try result.get()
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let backup = try AppBackup.decode(Data(contentsOf: url))
-            var summary = store.restore(backup)
-            if profile.name.trimmingCharacters(in: .whitespaces).isEmpty, let name = backup.preferences?.profileName, !name.isEmpty {
-                profile.name = name
-                summary.settings = true
-            }
-            restoreMessage = summary.message
-        } catch let error as BackupError {
-            restoreMessage = error.errorDescription
-        } catch {
-            restoreMessage = "백업 파일을 읽지 못했어요. PokétGym에서 만든 .json 파일인지 확인해 주세요."
-        }
+        restoreMessage = BackupImport.restore(result, store: store, profile: profile).message
     }
 
     /// A few related rows under a small heading.

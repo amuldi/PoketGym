@@ -197,6 +197,11 @@ struct DayDetailSheet: View {
 
     /// "105kg  5 5 5" when every set shares a weight, otherwise each set in turn.
     static func summary(_ sets: [WorkoutSet]) -> String {
+        if sets.contains(where: \.isCardio) {
+            let minutes = sets.compactMap(\.durationSeconds).reduce(0, +) / 60
+            let km = sets.compactMap(\.distanceKm).reduce(0, +)
+            return ["\(ActiveWorkoutView.minutesText(minutes))분", km > 0 ? "\(ActiveWorkoutView.kmText(km))km" : nil].compactMap { $0 }.joined(separator: "  ")
+        }
         let weights = Set(sets.map(\.weight))
         let w = { (v: Double) in WeightUnit.current.number(v) }
         if weights.count == 1, let weight = weights.first {

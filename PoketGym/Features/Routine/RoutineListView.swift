@@ -5,6 +5,7 @@ struct RoutineListView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var showingNew = false
+    @State private var showingPrograms = false
     @State private var openedRow: UUID?
     @State private var selected: Routine?
     @State private var pendingDelete: Routine?
@@ -48,6 +49,9 @@ struct RoutineListView: View {
         .sheet(isPresented: $showingNew) {
             NewRoutineView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .sheet(isPresented: $showingPrograms) {
+            ProgramPickerView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
         .confirmationDialog(pendingDelete.map { "\($0.name) 루틴을 삭제할까요?" } ?? "",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible) {
@@ -74,7 +78,7 @@ struct RoutineListView: View {
     /// The exercise library's entry, first thing on the tab: it looks like a search field and opens
     /// the library with the keyboard already up, so finding an exercise is one tap and typing.
     private var librarySearch: some View {
-        NavigationLink { ExerciseLibraryView(exercises: store.exercises, autofocus: true) } label: {
+        NavigationLink { ExerciseLibraryView(exercises: store.exercises, store: store, autofocus: true) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.pg(size: 15, weight: .bold)).opacity(0.5)
                 Text("운동 라이브러리").font(.pg(size: 15, weight: .semibold)).opacity(0.6)
@@ -95,6 +99,13 @@ struct RoutineListView: View {
             Text("내 루틴").font(PGFont.section)
             Text("\(store.routines.count)").font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
             Spacer()
+            Button { showingPrograms = true } label: {
+                Label("프로그램", systemImage: "list.star").font(.pg(size: 13, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(.primary.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("routine.programs")
             Button { showingNew = true } label: {
                 Label("새 루틴", systemImage: "plus").font(.pg(size: 13, weight: .bold))
                     .padding(.horizontal, 12).frame(height: 32)

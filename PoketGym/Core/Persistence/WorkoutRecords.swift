@@ -40,6 +40,10 @@ final class SetRecord {
     /// Added later; stores saved before default to a working set without RPE.
     var isWarmup: Bool = false
     var rpe: Double?
+    /// Added later still: drop sets and cardio time/distance. Older stores read false and nil.
+    var isDrop: Bool = false
+    var durationSeconds: Double?
+    var distanceKm: Double?
     var session: SessionRecord?
 
     init(id: UUID, exerciseID: String, weight: Double, reps: Int, date: Date, order: Int) {

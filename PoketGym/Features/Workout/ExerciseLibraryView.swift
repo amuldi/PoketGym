@@ -105,6 +105,8 @@ struct ExerciseSearchField: View {
 struct ExerciseLibraryView: View {
     @Environment(\.theme) private var theme
     let exercises: [Exercise]
+    /// With a store, each exercise's page shows how it has gone.
+    var store: WorkoutStore? = nil
     /// Open with the keyboard up, for when the user came here to search.
     var autofocus = false
     @State private var query = ""
@@ -114,7 +116,7 @@ struct ExerciseLibraryView: View {
     var body: some View {
         List(ExerciseSearch.filter(exercises.filter(part.contains), query: query)) { exercise in
             NavigationLink {
-                ExerciseDetailView(exercise: exercise)
+                ExerciseDetailView(exercise: exercise, store: store)
             } label: {
                 ExerciseRow(exercise: exercise)
             }
@@ -137,6 +139,7 @@ struct ExerciseLibraryView: View {
 struct ExerciseDetailView: View {
     @Environment(\.theme) private var theme
     let exercise: Exercise
+    var store: WorkoutStore? = nil
 
     var body: some View {
         PGScreen {
@@ -149,6 +152,7 @@ struct ExerciseDetailView: View {
                 MuscleFigure(levels: exercise.thumbnailLevels, height: 110)
             }
             .padding(.top, 4)
+            if let store { ExerciseTrendCard(store: store, exerciseID: exercise.id) }
             VStack(spacing: 10) {
                 Text("사용 부위").font(PGFont.label).muted().frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(exercise.contributions.sorted { $0.weight > $1.weight }, id: \.muscle) { c in

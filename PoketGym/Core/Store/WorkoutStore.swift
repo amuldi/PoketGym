@@ -50,6 +50,8 @@ final class WorkoutStore {
     private(set) var reviews: [UUID: SessionReview] = [:] { didSet { dataVersion &+= 1 } }
     /// Body-composition measurements, newest first.
     private(set) var bodyCompositions: [BodyComposition] = [] { didSet { dataVersion &+= 1 } }
+    /// Height, weight and age typed in without a body-fat number (first launch, profile).
+    private(set) var bodyBasics: BodyBasics? { didSet { dataVersion &+= 1 } }
     /// Set by `finishWorkout()` until the post-workout flow is dismissed.
     private(set) var pendingCompletion: WorkoutCompletion?
     /// Latest Health app numbers; nil until the user connects Health.
@@ -137,6 +139,7 @@ final class WorkoutStore {
             routines = try repository.loadRoutines()
             activeWorkout = try repository.loadActiveWorkout()
             bodyCompositions = try repository.loadBodyCompositions()
+            bodyBasics = BodyBasics.load()
             weekPlan = WeekPlanStorage.load()
             planMode = WeekPlanStorage.loadMode()
             rotationRestDays = WeekPlanStorage.loadRestDays()
@@ -205,6 +208,7 @@ final class WorkoutStore {
 
     func removeExercise(_ exerciseID: String) {
         guard var workout = activeWorkout else { return }
+        draft.unpair(exerciseID)
         workout.exerciseIDs.removeAll { $0 == exerciseID }
         workout.sets.removeAll { $0.exerciseID == exerciseID }
         activeWorkout = workout
@@ -212,12 +216,14 @@ final class WorkoutStore {
     }
 
     @discardableResult
-    func addSet(exerciseID: String, weight: Double, reps: Int, isWarmup: Bool = false, now: Date = .now) throws -> WorkoutSet {
+    func addSet(exerciseID: String, weight: Double, reps: Int, isWarmup: Bool = false, isDrop: Bool = false,
+                durationSeconds: Double? = nil, distanceKm: Double? = nil, now: Date = .now) throws -> WorkoutSet {
         guard var workout = activeWorkout else { throw WorkoutLogError.noActiveWorkout }
         guard exercisesByID[exerciseID] != nil else { throw WorkoutLogError.unknownExercise }
         guard reps > 0 else { throw WorkoutLogError.invalidReps }
         guard weight >= 0, weight.isFinite else { throw WorkoutLogError.invalidWeight }
-        let set = WorkoutSet(exerciseID: exerciseID, weight: weight, reps: reps, date: now, isWarmup: isWarmup)
+        let set = WorkoutSet(exerciseID: exerciseID, weight: weight, reps: reps, date: now, isWarmup: isWarmup, isDrop: isDrop,
+                             durationSeconds: durationSeconds.map { max($0, 0) }, distanceKm: distanceKm.map { max($0, 0) })
         // An empty workout's clock starts with its first set, not when the screen opened.
         if workout.routineName == nil, workout.sets.isEmpty, workout.pausedAt == nil { workout.startDate = now }
         if !workout.exerciseIDs.contains(exerciseID) { workout.exerciseIDs.append(exerciseID) }
@@ -366,7 +372,7 @@ final class WorkoutStore {
     /// All-time records per exercise, with bodyweight from the latest measurement.
     var personalRecords: [String: ExerciseRecord] {
         memoized("personalRecords") {
-            PersonalRecordAnalyzer(exercises: exercisesByID, bodyweightKg: bodyCompositions.first?.weightKg).records(for: sessions)
+            PersonalRecordAnalyzer(exercises: exercisesByID, bodyweightKg: latestBodyweightKg).records(for: sessions)
         }
     }
 
@@ -432,12 +438,25 @@ final class WorkoutStore {
         persist { try $0.deleteBodyComposition(id: id) }
     }
 
+    /// Saves (or with nil, forgets) the typed-in height, weight and age.
+    func setBodyBasics(_ basics: BodyBasics?) {
+        guard basics?.isPlausible ?? true else { return }
+        bodyBasics = basics
+        guard repository != nil else { return }
+        if let basics { basics.save() } else { UserDefaults.standard.removeObject(forKey: BodyBasics.storageKey) }
+    }
+
+    /// Latest measured bodyweight, else the typed-in one.
+    var latestBodyweightKg: Double? { bodyCompositions.first?.weightKg ?? bodyBasics?.weightKg }
+
     // MARK: - Strength & muscle map
 
     /// Strength level per supported lift from all-time best e1RM, using the latest measured
-    /// bodyweight and sex. Empty without a body-composition measurement.
+    /// bodyweight and sex, else the typed-in ones. Empty without either, or when sex was not given.
     var strengthAssessments: [StrengthAssessment] {
-        guard let body = bodyCompositions.first else { return [] }
+        let measured = bodyCompositions.first.map { (weightKg: $0.weightKg, sex: $0.sex) }
+        let typed = bodyBasics.flatMap { b in b.sex.map { (weightKg: b.weightKg, sex: $0) } }
+        guard let body = measured ?? typed else { return [] }
         let records = personalRecords
         return memoized("strengthAssessments") {
             StrengthStandards.supportedExerciseIDs.compactMap { id in
@@ -458,7 +477,7 @@ final class WorkoutStore {
     var overallStrengthLevel: StrengthLevel? { StrengthStandards.overallLevel(strengthByPart.map(\.assessment)) }
 
     func muscleLoads(_ window: MuscleWindow, now: Date = .now) -> [Muscle: Double] {
-        MuscleLoadCalculator(exercises: exercisesByID, bodyweightKg: bodyCompositions.first?.weightKg)
+        MuscleLoadCalculator(exercises: exercisesByID, bodyweightKg: latestBodyweightKg)
             .load(for: sessions, in: window.interval(now: now))
     }
 
@@ -504,7 +523,7 @@ final class WorkoutStore {
         guard !newName.isEmpty else { throw WorkoutLogError.emptyRoutineName }
         var seen = Set<String>()
         let list = (items ?? current.items).filter { seen.insert($0.exerciseID).inserted }
-            .map { RoutineItem(exerciseID: $0.exerciseID, sets: min(max($0.sets, 1), 10), reps: min(max($0.reps, 1), 50)) }
+            .map { RoutineItem(exerciseID: $0.exerciseID, sets: min(max($0.sets, 1), 10), reps: min(max($0.reps, 1), 50), weightKg: $0.weightKg) }
         guard !list.isEmpty else { throw WorkoutLogError.emptyRoutine }
         guard list.allSatisfy({ exercisesByID[$0.exerciseID] != nil }) else { throw WorkoutLogError.unknownExercise }
         let updated = Routine(id: id, name: newName, items: list)
@@ -513,13 +532,46 @@ final class WorkoutStore {
         if newName != current.name { planDidChange() }
     }
 
-    /// Replaces every routine with a ready-made split and plans it on the split's suggested days.
-    func applySplit(_ template: SplitTemplate) {
+    /// Replaces every routine with a ready-made program and plans it: on its weekdays, or as a
+    /// rotation starting today with the program's rest days after each workout.
+    func applyProgram(_ program: TrainingProgram, now: Date = .now) {
         for routine in routines { persist { try $0.deleteRoutine(id: routine.id) } }
-        routines = template.routines
+        routines = program.routines
+        for routine in routines { persist { try $0.saveRoutine(routine) } }
+        switch program.schedule {
+        case .rotation(let rest):
+            weekPlan = [:]
+            planMode = .rotation
+            rotationStart = Calendar.current.startOfDay(for: now)
+            rotationRest = Dictionary(uniqueKeysWithValues: routines.enumerated().map { index, routine in
+                (routine.id, rest.indices.contains(index) ? rest[index] : 0)
+            })
+            savePlan()
+        case .weekdays(let days):
+            planMode = .weekday
+            rotationRest = [:]
+            setTrainingDays(Set(days))
+        }
+    }
+
+    /// Adds a program's days as new routines after the current ones; the week plan stays as it is.
+    @discardableResult
+    func addRoutines(from program: TrainingProgram) -> [Routine] {
+        let added = program.routines
+        routines.append(contentsOf: added)
+        for routine in added { persist { try $0.saveRoutine(routine) } }
+        return added
+    }
+
+    /// Replaces every routine with a recommended program and pins each routine to its weekday.
+    func applyPlan(_ plan: ProgramPlan) {
+        for routine in routines { persist { try $0.deleteRoutine(id: routine.id) } }
+        routines = plan.routines
         for routine in routines { persist { try $0.saveRoutine(routine) } }
         planMode = .weekday
-        setTrainingDays(Set(template.suggestedDays))
+        rotationRest = [:]
+        weekPlan = plan.weekPlan
+        savePlan()
     }
 
     func deleteRoutine(id: UUID) {
@@ -638,6 +690,7 @@ final class WorkoutStore {
         sessions = []
         reviews = [:]
         bodyCompositions = []
+        setBodyBasics(nil)
         health = nil
         routines = SampleData.routines
         for routine in routines { persist { try $0.saveRoutine(routine) } }

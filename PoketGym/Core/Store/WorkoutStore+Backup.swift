@@ -166,12 +166,13 @@ extension WorkoutStore {
     /// Every logged set as CSV, oldest first, weights in kg: easy to open in Numbers or Excel.
     func setsCSV() -> String {
         let iso = ISO8601DateFormatter()
-        var rows = ["date,exercise_id,exercise,weight_kg,reps,warmup,rpe"]
+        var rows = ["date,exercise_id,exercise,weight_kg,reps,warmup,rpe,drop,minutes,km"]
         for session in sessions.sorted(by: { $0.date < $1.date }) {
             for set in session.sets {
                 let name = (exercise(id: set.exerciseID)?.displayName ?? set.exerciseID).replacingOccurrences(of: "\"", with: "\"\"")
                 let weight = set.weight.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-                rows.append("\(iso.string(from: set.date)),\(set.exerciseID),\"\(name)\",\(weight),\(set.reps),\(set.isWarmup ? 1 : 0),\(set.rpe.map { String($0) } ?? "")")
+                let minutes = set.durationSeconds.map { String($0 / 60) } ?? "", km = set.distanceKm.map { String($0) } ?? ""
+                rows.append("\(iso.string(from: set.date)),\(set.exerciseID),\"\(name)\",\(weight),\(set.reps),\(set.isWarmup ? 1 : 0),\(set.rpe.map { String($0) } ?? ""),\(set.isDrop ? 1 : 0),\(minutes),\(km)")
             }
         }
         return rows.joined(separator: "\n") + "\n"

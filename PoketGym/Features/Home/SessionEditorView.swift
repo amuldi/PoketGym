@@ -13,11 +13,13 @@ struct SessionEditorView: View {
     @State private var picking = false
     @State private var error: String?
 
+    /// For cardio the two fields hold minutes and km instead of weight and reps.
     struct Row: Identifiable, Equatable {
         var id = UUID()
         var weight: String
         var reps: String
         var isWarmup = false
+        var isDrop = false
     }
 
     struct Group: Identifiable, Equatable {
@@ -34,7 +36,9 @@ struct SessionEditorView: View {
             _date = State(initialValue: session.date)
             _groups = State(initialValue: WorkoutStore.groupedByExercise(session.sets).map { group in
                 Group(exerciseID: group.exerciseID, rows: group.sets.map {
-                    Row(id: $0.id, weight: Self.text(unit.display($0.weight)), reps: "\($0.reps)", isWarmup: $0.isWarmup)
+                    $0.isCardio
+                        ? Row(id: $0.id, weight: $0.durationSeconds.map { Self.text($0 / 60) } ?? "", reps: $0.distanceKm.map { Self.text($0) } ?? "")
+                        : Row(id: $0.id, weight: Self.text(unit.display($0.weight)), reps: "\($0.reps)", isWarmup: $0.isWarmup, isDrop: $0.isDrop)
                 })
             })
         } else {
@@ -94,8 +98,13 @@ struct SessionEditorView: View {
             .sheet(isPresented: $picking) {
                 ExercisePickerView(exercises: store.exercises, excludedIDs: Set(groups.map(\.exerciseID)), store: store) { exercise in
                     let last = store.lastSets(for: exercise.id).last
-                    let row = Row(weight: last.map { Self.text(unit.display($0.weight)) } ?? "", reps: last.map { "\($0.reps)" } ?? "10")
-                    groups.append(Group(exerciseID: exercise.id, rows: [row, Row(weight: row.weight, reps: row.reps), Row(weight: row.weight, reps: row.reps)]))
+                    if exercise.isCardio {
+                        groups.append(Group(exerciseID: exercise.id, rows: [Row(weight: last?.durationSeconds.map { Self.text($0 / 60) } ?? "30",
+                                                                                reps: last?.distanceKm.map { Self.text($0) } ?? "")]))
+                    } else {
+                        let row = Row(weight: last.map { Self.text(unit.display($0.weight)) } ?? "", reps: last.map { "\($0.reps)" } ?? "10")
+                        groups.append(Group(exerciseID: exercise.id, rows: [row, Row(weight: row.weight, reps: row.reps), Row(weight: row.weight, reps: row.reps)]))
+                    }
                 }
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
             }
@@ -105,6 +114,7 @@ struct SessionEditorView: View {
 
     private func exerciseCard(_ group: Binding<Group>) -> some View {
         let exercise = store.exercise(id: group.wrappedValue.exerciseID)
+        let cardio = exercise?.isCardio == true
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(exercise?.displayName ?? group.wrappedValue.exerciseID).font(.pg(size: 17, weight: .bold)).lineLimit(1)
@@ -117,20 +127,25 @@ struct SessionEditorView: View {
             }
             HStack(spacing: 8) {
                 Text("세트").frame(width: 34, alignment: .leading)
-                Text(unit.symbol).frame(maxWidth: .infinity)
-                Text("회").frame(maxWidth: .infinity)
+                Text(cardio ? "분" : unit.symbol).frame(maxWidth: .infinity)
+                Text(cardio ? "km" : "회").frame(maxWidth: .infinity)
                 Color.clear.frame(width: 40, height: 1)
             }
             .font(.pg(size: 11, weight: .bold)).muted()
             ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, $row in
                 HStack(spacing: 8) {
-                    Button { row.isWarmup.toggle() } label: {
-                        Text(row.isWarmup ? "W" : "\(index + 1)").font(PGFont.display(16)).frame(width: 34, height: 44, alignment: .leading)
+                    // 1 -> W (warm-up) -> D (drop) -> 1, as on the workout screen.
+                    Button {
+                        if row.isWarmup { row.isWarmup = false; row.isDrop = true } else if row.isDrop { row.isDrop = false } else { row.isWarmup = true }
+                    } label: {
+                        Text(row.isWarmup ? "W" : row.isDrop ? "D" : "\(index + 1)").font(PGFont.display(16)).frame(width: 34, height: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(row.isWarmup ? "워밍업 세트, 눌러서 본 세트로" : "세트 \(index + 1), 눌러서 워밍업으로")
-                    field($row.weight, placeholder: "0", keyboard: .decimalPad).accessibilityLabel("무게")
-                    field($row.reps, placeholder: "10", keyboard: .numberPad).accessibilityLabel("횟수")
+                    .disabled(cardio)
+                    .accessibilityLabel(row.isWarmup ? "워밍업 세트" : row.isDrop ? "드롭 세트" : "세트 \(index + 1)")
+                    .accessibilityHint("눌러서 세트 종류 바꾸기")
+                    field($row.weight, placeholder: cardio ? "30" : "0", keyboard: .decimalPad).accessibilityLabel(cardio ? "시간(분)" : "무게")
+                    field($row.reps, placeholder: cardio ? "-" : "10", keyboard: cardio ? .decimalPad : .numberPad).accessibilityLabel(cardio ? "거리(km)" : "횟수")
                     Button { group.wrappedValue.rows.removeAll { $0.id == row.id } } label: {
                         Image(systemName: "minus.circle").font(.pg(size: 17)).frame(width: 40, height: 44)
                     }
@@ -164,7 +179,20 @@ struct SessionEditorView: View {
         let shift = session.map { date.timeIntervalSince($0.date) } ?? 0
         var sets: [WorkoutSet] = []
         for group in groups {
+            let cardio = store.exercise(id: group.exerciseID)?.isCardio == true
             for row in group.rows {
+                if cardio {
+                    let minutes = Double(row.weight.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0
+                    let km = Double(row.reps.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+                    guard minutes > 0 || (km ?? 0) > 0 else {
+                        error = "\(store.exercise(id: group.exerciseID)?.displayName ?? "") 시간이나 거리를 적어 주세요"
+                        return
+                    }
+                    let when = original[row.id].map { $0.date.addingTimeInterval(shift) } ?? date.addingTimeInterval(Double(sets.count) * 120)
+                    sets.append(WorkoutSet(id: row.id, exerciseID: group.exerciseID, weight: 0, reps: 1, date: when,
+                                           durationSeconds: minutes > 0 ? minutes * 60 : nil, distanceKm: km.flatMap { $0 > 0 ? $0 : nil }))
+                    continue
+                }
                 let weightText = row.weight.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
                 guard let reps = Int(row.reps.trimmingCharacters(in: .whitespaces)), reps > 0 else {
                     error = "\(store.exercise(id: group.exerciseID)?.displayName ?? "") 횟수를 확인해 주세요"
@@ -178,7 +206,7 @@ struct SessionEditorView: View {
                 // Kept sets move with the workout's new time; new ones follow two minutes apart.
                 let when = old.map { $0.date.addingTimeInterval(shift) } ?? date.addingTimeInterval(Double(sets.count) * 120)
                 sets.append(WorkoutSet(id: row.id, exerciseID: group.exerciseID, weight: unit.kg(from: weight), reps: reps,
-                                       date: when, isWarmup: row.isWarmup, rpe: old?.rpe))
+                                       date: when, isWarmup: row.isWarmup, rpe: old?.rpe, isDrop: row.isDrop))
             }
         }
         guard !sets.isEmpty else { error = "세트를 하나 이상 넣어 주세요"; return }

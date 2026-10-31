@@ -90,7 +90,12 @@ struct RootTabView: View {
         }
         // Watch numbers and the reminder schedule are brought up to date on launch and on every return.
         .task { await refreshOutside() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await refreshOutside() } } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshOutside() } }
+            if phase == .background { WidgetPublisher.publish(workoutStore) }
+        }
+        // Home-screen widgets follow every finished, edited or deleted workout and every new sticker.
+        .task(id: widgetKey) { WidgetPublisher.publish(workoutStore) }
         .onChange(of: navigator.wantsStart) { _, wants in
             guard wants else { return }
             navigator.wantsStart = false
@@ -150,6 +155,11 @@ struct RootTabView: View {
         #if DEBUG
         .task { applyDebugScreen() }
         #endif
+    }
+
+    private var widgetKey: String {
+        let store = workoutStore
+        return "\(store.sessions.count)-\(store.sessions.first?.id.uuidString ?? "")-\(store.lifetimeTotalKg)-\(store.ownedStickerIDs.count)-\(unitRaw)-\(store.todayRoutine?.id.uuidString ?? "")"
     }
 
     private func refreshOutside() async {

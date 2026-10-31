@@ -57,7 +57,7 @@ struct MyPageView: View {
             .navigationDestination(for: MyRoute.self) { route in
                 switch route {
                 case .settings: SettingsView(store: store)
-                case .library: ExerciseLibraryView(exercises: store.exercises)
+                case .library: ExerciseLibraryView(exercises: store.exercises, store: store)
                 case .physical: PhysicalLevelView(store: store)
                 case .strength: StrengthLevelView(store: store)
                 case .stickers: StickerBookView(store: store)
