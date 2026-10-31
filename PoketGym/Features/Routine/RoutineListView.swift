@@ -15,7 +15,7 @@ struct RoutineListView: View {
         NavigationStack {
             PGScreen(title: "ROUTINE") {
                 // Search, plan and routines sit closer than the page's usual section gap: one working area.
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                 librarySearch
                 WeekPlanCard(store: store)
                 VStack(alignment: .leading, spacing: PGMetric.gap) {
@@ -110,8 +110,10 @@ struct RoutineListView: View {
     private func row(_ routine: Routine) -> some View {
         let levels = store.muscleLevels(for: routine)
         return HStack(spacing: 12) {
-            // The side of the body this routine works hardest, big enough to read at a glance.
-            MuscleFigure(levels: levels, sides: MuscleFigure.mainSide(levels), height: 104)
+            // Front and back together, so every worked muscle shows (a push day hits chest on the
+            // front and triceps on the back). Short enough to keep the row compact.
+            MuscleFigure(levels: levels, sides: [.front, .back], height: 72)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
@@ -126,7 +128,7 @@ struct RoutineListView: View {
             Spacer(minLength: 4)
             PGChevron()
         }
-        .padding(12)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
     }
@@ -462,7 +464,7 @@ struct WeekPlanCard: View {
     @State private var showingSettings = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PGMetric.gap) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("주간 플랜").font(PGFont.section)
                 Spacer()

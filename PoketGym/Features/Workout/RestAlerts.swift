@@ -2,19 +2,25 @@ import ActivityKit
 import Foundation
 import UserNotifications
 
-/// What happens outside the app while resting: a local notification when the rest is over, and
-/// the countdown as a Live Activity. Both follow the in-app timer (start, ±15, skip, finish).
+/// What happens outside the app during a workout: the Live Activity (Lock Screen and Dynamic Island)
+/// with the workout clock and, while resting, the countdown, plus a local notification when the rest
+/// is over. Both follow the in-app state (sets, rest start, ±15, skip, pause, finish).
 @MainActor
 enum RestAlerts {
     private static let notificationID = "rest.end"
     static let enabledKey = "restAlertEnabled"
     private static var activity: Activity<RestActivityAttributes>?
 
-    /// Starts or moves the outside timer to `end`.
-    static func show(end: Date, exerciseName: String, nextLabel: String, routineName: String) {
-        scheduleNotification(at: end, exerciseName: exerciseName)
-        let state = RestActivityAttributes.ContentState(end: end, exerciseName: exerciseName, nextLabel: nextLabel)
-        let content = ActivityContent(state: state, staleDate: end.addingTimeInterval(60))
+    /// Moves the outside view to `state`. `restEnd` in the future means a rest is running.
+    static func sync(_ state: RestActivityAttributes.ContentState, routineName: String) {
+        if let end = state.restEnd, end > .now {
+            scheduleNotification(at: end, exerciseName: state.exerciseName)
+        } else {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+        }
+        let content = ActivityContent(state: state, staleDate: state.restEnd.flatMap { $0 > .now ? $0 : nil })
+        // After a relaunch the system may still hold the activity from before.
+        if activity == nil { activity = Activity<RestActivityAttributes>.activities.first }
         if let activity {
             // Activity is not Sendable; it is only touched from here and the system serializes updates.
             nonisolated(unsafe) let current = activity
@@ -24,13 +30,15 @@ enum RestAlerts {
         }
     }
 
-    /// Rest skipped, finished or the workout closed.
+    /// The workout was finished or discarded.
     static func clear() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
-        guard let ending = activity else { return }
+        let ending = activity.map { [$0] } ?? Activity<RestActivityAttributes>.activities
         activity = nil
-        nonisolated(unsafe) let current = ending
-        Task { await current.end(nil, dismissalPolicy: .immediate) }
+        for item in ending {
+            nonisolated(unsafe) let current = item
+            Task { await current.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
     private static func scheduleNotification(at end: Date, exerciseName: String) {

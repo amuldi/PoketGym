@@ -8,6 +8,7 @@ struct ReminderSettingsView: View {
     @AppStorage("reminderEnabled") private var enabled = false
     @AppStorage("reminderMinutes") private var minutes = 19 * 60
     @AppStorage(RestAlerts.enabledKey) private var restAlert = true
+    @AppStorage(WorkoutSound.enabledKey) private var soundEffects = true
     let store: WorkoutStore
     @State private var denied = false
 
@@ -49,6 +50,14 @@ struct ReminderSettingsView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("reminder.rest")
                 Text("앱을 나가 있어도 휴식이 끝나면 알려 드려요. 잠금 화면에는 남은 시간이 보여요.").font(.pg(size: 11)).muted()
+                    .padding(.bottom, 4)
+            }
+            .pgCard(padding: 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: $soundEffects) { Text("운동 효과음").font(.pg(size: 14)) }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("reminder.sound")
+                Text("휴식 끝 직전 틱 소리, 세트 완료, 무게를 돌릴 때만 나요. 무음 모드에서는 울리지 않아요.").font(.pg(size: 11)).muted()
                     .padding(.bottom, 4)
             }
             .pgCard(padding: 12)

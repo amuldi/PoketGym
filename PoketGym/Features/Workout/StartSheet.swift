@@ -6,6 +6,8 @@ struct StartSheet: View {
     let store: WorkoutStore
     let onStarted: () -> Void
     @State private var errorMessage: String?
+    /// Height of the list as laid out, so the sheet is as tall as its routines and no taller.
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -30,11 +32,16 @@ struct StartSheet: View {
                     }
                     .padding(PGMetric.screenPadding)
                     .foregroundStyle(theme.text)
+                    .background(GeometryReader { proxy in
+                        Color.clear.onAppear { contentHeight = proxy.size.height }
+                            .onChange(of: proxy.size.height) { _, new in contentHeight = new }
+                    })
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .presentationDetents([.medium, .large])
+        // A little room under the content; past a screenful the list scrolls in the large detent.
+        .presentationDetents(contentHeight > 0 ? [.height(contentHeight + 8), .large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
