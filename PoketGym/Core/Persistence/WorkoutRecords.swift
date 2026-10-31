@@ -14,6 +14,8 @@ final class SessionRecord {
     var isCompleted: Bool
     var routineName: String?
     var exerciseIDs: [String]
+    /// Set while the in-progress workout is paused. Added later; older stores read nil.
+    var pausedAt: Date?
     @Relationship(deleteRule: .cascade, inverse: \SetRecord.session)
     var sets: [SetRecord] = []
 
@@ -38,6 +40,10 @@ final class SetRecord {
     /// Added later; stores saved before default to a working set without RPE.
     var isWarmup: Bool = false
     var rpe: Double?
+    /// Added later still: drop sets and cardio time/distance. Older stores read false and nil.
+    var isDrop: Bool = false
+    var durationSeconds: Double?
+    var distanceKm: Double?
     var session: SessionRecord?
 
     init(id: UUID, exerciseID: String, weight: Double, reps: Int, date: Date, order: Int) {

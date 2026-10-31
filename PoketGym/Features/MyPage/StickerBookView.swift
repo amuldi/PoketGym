@@ -173,7 +173,6 @@ struct CollectionDetailView: View {
                         VStack(spacing: 4) {
                             StickerImage(sticker: sticker, locked: !isOwned)
                                 .frame(height: 92)
-                                .shadow(color: .black.opacity(isOwned ? 0.4 : 0), radius: 3, y: 2)
                             // Locked ones show their weight too, as a hint of what it takes.
                             Text(sticker.kg.kgText).font(.pg(size: 11, weight: .bold)).monospacedDigit()
                                 .opacity(isOwned ? Theme.mutedOpacity : 0.35)
@@ -214,7 +213,7 @@ struct StickerDetailSheet: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(sticker.nameKo).font(PGFont.question).padding(.top, 10)
-            StickerImage(sticker: sticker).frame(width: 150, height: 120).rotationEffect(.degrees(-5))
+            StickerImage(sticker: sticker, full: true).frame(width: 150, height: 120).rotationEffect(.degrees(-5))
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 5)
             Text(sticker.trivia ?? sticker.weightNote).font(PGFont.caption).muted().multilineTextAlignment(.center)
             HStack {

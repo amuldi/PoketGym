@@ -8,7 +8,7 @@ struct DeviceSettingsView: View {
     @State private var loading = false
 
     var body: some View {
-        let connected = store.health.map { !$0.isEmpty } ?? false
+        let connected = store.health.map { !$0.isEmpty } ?? store.isHealthConnected
         PGScreen {
             Text("기기 연결").font(PGFont.question).padding(.top, 4)
             VStack(alignment: .leading, spacing: 14) {
@@ -26,6 +26,8 @@ struct DeviceSettingsView: View {
                 }
                 if let latest = store.health?.latest, connected {
                     Text("최근 데이터  \(latest.date.formatted(.ko.month().day()))").font(.pg(size: 12)).muted()
+                } else if connected {
+                    Text("최근 2주 데이터가 없어요. 워치를 차고 지내면 채워지고, 그래도 비어 있으면 아래에서 건강 앱 권한을 확인해 주세요.").font(.pg(size: 12)).muted()
                 }
                 Button {
                     loading = true
@@ -38,12 +40,14 @@ struct DeviceSettingsView: View {
             .pgCard()
             VStack(alignment: .leading, spacing: 10) {
                 Text("가져오는 데이터").font(PGFont.section)
-                ForEach(["수면", "안정 심박수", "심박 변이도(HRV)", "걸음 수", "활동 칼로리", "체중과 체지방"], id: \.self) { item in
+                ForEach(["수면", "안정 심박수", "심박 변이도(HRV)", "걸음 수", "활동 칼로리"], id: \.self) { item in
                     HStack { Image(systemName: "checkmark").font(.pg(size: 11, weight: .bold)).foregroundStyle(theme.cardBar); Text(item).font(.pg(size: 14)) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .pgCard()
+            Text("체중과 체지방은 설정 > 신체 정보 > 건강 앱에서 가져오기로 따로 불러와요. 앱을 열 때마다 위 데이터는 저절로 새로 고쳐져요.")
+                .font(.pg(size: 11)).muted()
             Button("건강 앱 권한 바꾸기") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }

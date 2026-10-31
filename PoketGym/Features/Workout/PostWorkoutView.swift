@@ -312,8 +312,7 @@ private struct StickerPackView: View {
             .frame(height: 30)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
             .overlay(alignment: .bottom) {
-                Rectangle().fill(.black.opacity(0.25)).frame(height: 1)
-                    .mask(HStack(spacing: 3) { ForEach(0..<40, id: \.self) { _ in Rectangle().frame(width: 3) } })
+                DashedRule().stroke(.black.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
             }
             .rotationEffect(.degrees(torn ? -24 : 0), anchor: .leading)
             .offset(x: torn ? 260 : 0, y: torn ? -160 : 0)
@@ -444,8 +443,11 @@ struct WorkoutResultView: View {
             HStack {
                 Spacer()
                 Button { store.dismissCompletion() } label: {
-                    Text("완료").font(.pg(size: 16, weight: .bold)).foregroundStyle(theme.bgBar)
-                        .frame(minWidth: 44, minHeight: 44)
+                    // The only way out of the result, so it reads as a button, not a stray word.
+                    Text("완료").font(.pg(size: 15, weight: .bold)).foregroundStyle(theme.text)
+                        .padding(.horizontal, 18).frame(minHeight: 40)
+                        .background(.primary.opacity(0.14), in: Capsule())
+                        .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("result.done")
             }
@@ -493,7 +495,7 @@ struct WorkoutResultView: View {
     private func hero(_ award: StickerAward) -> some View {
         VStack(spacing: 10) {
             ZStack {
-                StickerImage(sticker: award.sticker).frame(width: 140, height: 112)
+                StickerImage(sticker: award.sticker, full: true).frame(width: 140, height: 112)
                     .rotationEffect(.degrees(lifted ? 2 : -5))
                     .scaleEffect(lifted ? 1.08 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.45 : 0.35), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)

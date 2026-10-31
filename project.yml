@@ -1,6 +1,7 @@
 name: PoketGym
 options:
   bundleIdPrefix: com.poketgym
+  developmentLanguage: ko
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -8,6 +9,9 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: YES
+    # The Apple Development certificate on this Mac (OU of its subject). Change it in Xcode > Signing if you use another team.
+    DEVELOPMENT_TEAM: 2K6HHR632W
+    CODE_SIGN_STYLE: Automatic
 targets:
   PoketGym:
     type: application
@@ -20,6 +24,7 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.com.poketgym.app]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.poketgym.app
@@ -28,13 +33,21 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: 체성분 결과지 스캔과 운동 공유 카드용 사진 촬영에 카메라를 사용합니다.
         INFOPLIST_KEY_NSHealthShareUsageDescription: 건강 앱의 체중, 체지방률, 키와 수면, 심박, 걸음 수를 읽어 피지컬 레벨과 오늘의 준비도를 계산합니다.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.1"
+        MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
   PoketGymWidgets:
     type: app-extension
     platform: iOS
     sources: [Widgets, Shared]
+    entitlements:
+      path: Widgets/PoketGymWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.poketgym.app]
     info:
       path: Widgets/Info.plist
       properties:
@@ -46,9 +59,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.poketgym.app.widgets
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.1"
+        MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         SKIP_INSTALL: YES
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
   PoketGymTests:
     type: bundle.unit-test
     platform: iOS

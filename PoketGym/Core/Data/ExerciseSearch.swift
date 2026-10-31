@@ -61,8 +61,24 @@ enum ExerciseSearch {
         }
     }
 
+    /// Matches, best first: the exact name, then names that start with the query or have it as a whole
+    /// word ("run" finds 런 before 크런치), then everything else in library order.
     static func filter(_ exercises: [Exercise], query: String) -> [Exercise] {
-        exercises.filter { matches($0, query: query) }
+        let found = exercises.filter { matches($0, query: query) }
+        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return found }
+        let compact = q.replacingOccurrences(of: " ", with: "")
+        func rank(_ e: Exercise) -> Int {
+            let name = e.name.lowercased(), ko = e.displayName.lowercased().replacingOccurrences(of: " ", with: "")
+            if name == q || ko == compact { return 0 }
+            if name.hasPrefix(q) || ko.hasPrefix(compact) { return 1 }
+            if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0 == Substring(q) }) { return 2 }
+            return 3
+        }
+        return found.enumerated().sorted { a, b in
+            let (ra, rb) = (rank(a.element), rank(b.element))
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
     }
 
     static func tags(for exercise: Exercise) -> [String] {

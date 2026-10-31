@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct PoketGymWidgets: WidgetBundle {
-    var body: some Widget { WorkoutLiveActivity() }
+    var body: some Widget {
+        WorkoutLiveActivity()
+        WeekWidget()
+    }
 }
 
 /// The workout while the app is in the background: the elapsed time, the exercise and set being

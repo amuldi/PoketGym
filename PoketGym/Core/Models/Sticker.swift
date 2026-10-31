@@ -63,6 +63,8 @@ struct Sticker: Identifiable, Hashable, Sendable {
     let credit: ImageCredit
 
     var imageName: String { "Stickers/\(id)" }
+    /// 256 px copy for small cells; decoding it costs a fifth of the full 512 px image.
+    var thumbName: String { "StickerThumbs/\(id)" }
     var isIllustration: Bool { credit.isInHouse }
     /// A weight people can picture: not a legendary weapon or a fossil estimate.
     var hasFamiliarWeight: Bool { ![.legendaryWeapon, .dinosaur].contains(category) }

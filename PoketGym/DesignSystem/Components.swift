@@ -95,6 +95,8 @@ struct PGScreen<Content: View, Trailing: View, Pinned: View>: View {
                             trailing
                         }
                         .frame(minHeight: 44)
+                        // The title sits closer to what it names than sections sit to each other.
+                        .padding(.bottom, -(PGMetric.sectionGap - PGMetric.gap - 4))
                         .background {
                             GeometryReader { proxy in
                                 Color.clear.preference(key: TitleOffsetKey.self, value: proxy.frame(in: .named("pgscreen")).minY)

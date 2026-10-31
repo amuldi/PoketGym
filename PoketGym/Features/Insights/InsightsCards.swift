@@ -13,9 +13,8 @@ struct ReadinessCard: View {
     }
 
     private var score: ReadinessScore {
-        let recoveries = RecoveryEstimator().estimate(sessions: store.sessions, now: .now)
-        let trained = recoveries.filter { $0.lastStimulus != nil }
-        let recovery = trained.isEmpty ? nil : trained.map(\.readiness).reduce(0, +) / Double(trained.count)
+        // The same number the recovery map on the Body page calls "전체 회복".
+        let recovery = RecoverySummary(RecoveryEstimator().estimate(sessions: store.sessions, now: .now)).overall
         return ReadinessScore(survey: survey, health: store.health?.latest,
                               restingBaseline: store.health?.baseline(\.restingHR), hrvBaseline: store.health?.baseline(\.hrv),
                               muscleRecovery: recovery)
@@ -190,6 +189,9 @@ struct TopLiftsCard: View {
                 Text(barbell.isEmpty ? "종목별 최고 추정 1RM" : "바벨 종목 추정 1RM").font(PGFont.section)
                 HStack(spacing: 8) {
                     ForEach(Array(top), id: \.0) { id, value in
+                        NavigationLink {
+                            if let exercise = store.exercise(id: id) { ExerciseDetailView(exercise: exercise, store: store) }
+                        } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text((store.exercise(id: id)?.displayName ?? id).replacingOccurrences(of: "바벨 ", with: ""))
                                 .font(.pg(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).muted()
@@ -198,7 +200,11 @@ struct TopLiftsCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 10)
                         .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
+                        .accessibilityHint("눌러서 기록 추이 보기")
                     }
                 }
             }

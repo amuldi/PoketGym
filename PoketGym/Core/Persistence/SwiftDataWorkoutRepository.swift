@@ -36,6 +36,7 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
         let descriptor = FetchDescriptor<SessionRecord>(predicate: #Predicate { !$0.isCompleted })
         guard let record = try context.fetch(descriptor).first else { return nil }
         return ActiveWorkout(startDate: record.date,
+                             pausedAt: record.pausedAt,
                              routineName: record.routineName,
                              exerciseIDs: record.exerciseIDs,
                              sets: Self.domainSets(record))
@@ -106,12 +107,49 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
         try context.save()
     }
 
+    /// Updates the in-progress record in place: a logged set adds one row instead of rewriting the
+    /// whole workout, which kept getting slower as a long session grew.
     func saveActiveWorkout(_ workout: ActiveWorkout?) throws {
-        try deleteActiveRecords()
-        if let workout {
-            insertSession(id: UUID(), date: workout.startDate, isCompleted: false,
-                          routineName: workout.routineName,
-                          exerciseIDs: workout.exerciseIDs, sets: workout.sets)
+        let active = try context.fetch(FetchDescriptor<SessionRecord>(predicate: #Predicate { !$0.isCompleted }))
+        guard let workout else {
+            active.forEach(context.delete)
+            try context.save()
+            return
+        }
+        let record: SessionRecord
+        if let first = active.first {
+            record = first
+            active.dropFirst().forEach(context.delete)
+        } else {
+            record = SessionRecord(id: UUID(), date: workout.startDate, isCompleted: false,
+                                   routineName: workout.routineName, exerciseIDs: workout.exerciseIDs)
+            context.insert(record)
+        }
+        record.date = workout.startDate
+        record.routineName = workout.routineName
+        record.exerciseIDs = workout.exerciseIDs
+        record.pausedAt = workout.pausedAt
+        let keep = Set(workout.sets.map(\.id))
+        let gone = record.sets.filter { !keep.contains($0.id) }
+        record.sets.removeAll { !keep.contains($0.id) }
+        gone.forEach(context.delete)
+        let existing = Dictionary(record.sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (index, set) in workout.sets.enumerated() {
+            if let row = existing[set.id] {
+                row.order = index
+                row.weight = set.weight
+                row.reps = set.reps
+                row.isWarmup = set.isWarmup
+                row.rpe = set.rpe
+                row.copyExtras(from: set)
+            } else {
+                let row = SetRecord(id: set.id, exerciseID: set.exerciseID, weight: set.weight, reps: set.reps, date: set.date, order: index)
+                row.isWarmup = set.isWarmup
+                row.rpe = set.rpe
+                row.copyExtras(from: set)
+                context.insert(row)
+                record.sets.append(row)
+            }
         }
         try context.save()
     }
@@ -196,6 +234,7 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
                                       reps: set.reps, date: set.date, order: index)
             setRecord.isWarmup = set.isWarmup
             setRecord.rpe = set.rpe
+            setRecord.copyExtras(from: set)
             context.insert(setRecord)
             record.sets.append(setRecord)
         }
@@ -214,7 +253,8 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
     private static func domainSets(_ record: SessionRecord) -> [WorkoutSet] {
         record.sets.sorted { $0.order < $1.order }.map {
             WorkoutSet(id: $0.id, exerciseID: $0.exerciseID, weight: $0.weight, reps: $0.reps, date: $0.date,
-                       isWarmup: $0.isWarmup, rpe: $0.rpe)
+                       isWarmup: $0.isWarmup, rpe: $0.rpe, isDrop: $0.isDrop,
+                       durationSeconds: $0.durationSeconds, distanceKm: $0.distanceKm)
         }
     }
 
@@ -227,5 +267,14 @@ final class SwiftDataWorkoutRepository: WorkoutRepository {
     private static func orderedUnique(_ ids: [String]) -> [String] {
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }
+    }
+}
+
+private extension SetRecord {
+    /// Fields added after warm-ups and RPE.
+    func copyExtras(from set: WorkoutSet) {
+        isDrop = set.isDrop
+        durationSeconds = set.durationSeconds
+        distanceKm = set.distanceKm
     }
 }

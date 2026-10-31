@@ -5,6 +5,7 @@ struct RoutineListView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
     @State private var showingNew = false
+    @State private var showingPrograms = false
     @State private var openedRow: UUID?
     @State private var selected: Routine?
     @State private var pendingDelete: Routine?
@@ -48,6 +49,9 @@ struct RoutineListView: View {
         .sheet(isPresented: $showingNew) {
             NewRoutineView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+        .sheet(isPresented: $showingPrograms) {
+            ProgramPickerView(store: store).environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
         .confirmationDialog(pendingDelete.map { "\($0.name) 루틴을 삭제할까요?" } ?? "",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible) {
@@ -74,7 +78,7 @@ struct RoutineListView: View {
     /// The exercise library's entry, first thing on the tab: it looks like a search field and opens
     /// the library with the keyboard already up, so finding an exercise is one tap and typing.
     private var librarySearch: some View {
-        NavigationLink { ExerciseLibraryView(exercises: store.exercises, autofocus: true) } label: {
+        NavigationLink { ExerciseLibraryView(exercises: store.exercises, store: store, autofocus: true) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.pg(size: 15, weight: .bold)).opacity(0.5)
                 Text("운동 라이브러리").font(.pg(size: 15, weight: .semibold)).opacity(0.6)
@@ -95,6 +99,13 @@ struct RoutineListView: View {
             Text("내 루틴").font(PGFont.section)
             Text("\(store.routines.count)").font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
             Spacer()
+            Button { showingPrograms = true } label: {
+                Label("프로그램", systemImage: "list.star").font(.pg(size: 13, weight: .bold))
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(.primary.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("routine.programs")
             Button { showingNew = true } label: {
                 Label("새 루틴", systemImage: "plus").font(.pg(size: 13, weight: .bold))
                     .padding(.horizontal, 12).frame(height: 32)
@@ -118,7 +129,8 @@ struct RoutineListView: View {
                 HStack(spacing: 8) {
                     Text(routine.name).font(PGFont.title).lineLimit(1)
                     if isPinned(routine) { Image(systemName: "pin.fill").font(.pg(size: 12, weight: .bold)).opacity(0.6) }
-                    if routine.id == store.todayRoutine?.id { PGPill(title: "오늘") }
+                    // Without a plan, "오늘" would read as planned; the routine is just next in turn.
+                    if routine.id == store.todayRoutine?.id { PGPill(title: store.hasWeekPlan ? "오늘" : "다음 차례") }
                 }
                 HStack(spacing: 8) {
                     MuscleChips(muscles: levels.mainMuscles())
@@ -378,7 +390,7 @@ struct RoutineDetailView: View {
             Button("삭제", role: .destructive) { store.deleteRoutine(id: routine.id); dismiss() }
         }
         .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(routine.exerciseIDs)) { exercise in
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(routine.exerciseIDs), store: store) { exercise in
                 try? store.updateRoutine(id: routine.id, items: current.items + [RoutineItem(exerciseID: exercise.id)])
             }
             .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
@@ -444,7 +456,7 @@ struct NewRoutineView: View {
         }
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showingPicker) {
-            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(items.map(\.exerciseID))) { items.append(RoutineItem(exerciseID: $0.id)) }
+            ExercisePickerView(exercises: store.exercises, excludedIDs: Set(items.map(\.exerciseID)), store: store) { items.append(RoutineItem(exerciseID: $0.id)) }
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
     }

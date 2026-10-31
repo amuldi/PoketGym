@@ -56,9 +56,10 @@ private struct TodayPage: View {
             HStack(spacing: 8) {
                 Circle().fill(Color(hex: recovering.first?.status.hex ?? RecoveryStatus.recovered.hex)).frame(width: 8, height: 8)
                 if let lowest = recovering.first {
-                    Text("\(recovering.prefix(3).map(\.muscle.displayName).joined(separator: ", "))\(recovering.count > 3 ? " 외" : "") 회복 중")
-                        .font(.pg(size: 13, weight: .bold)).lineLimit(1)
-                    Text(RecoveryMapCard.percent(lowest.readiness)).font(.pg(size: 13, weight: .bold)).monospacedDigit().muted()
+                    // Count first, then the one muscle the percent belongs to, so the number is never read as everyone's.
+                    Text("\(recovering.count)곳 회복 중").font(.pg(size: 13, weight: .bold)).lineLimit(1).fixedSize()
+                    Text("가장 지친 \(lowest.muscle.displayName) \(RecoveryMapCard.percent(lowest.readiness))")
+                        .font(.pg(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).muted()
                 } else {
                     Text("모든 부위가 회복됐어요").font(.pg(size: 13, weight: .bold))
                 }
@@ -165,10 +166,11 @@ private struct TrainingPage: View {
                         let lit = i == today && days[i] > 0
                         VStack(spacing: 4) {
                             Spacer(minLength: 0)
-                            if days[i] > 0, lit || i == peak {
+                            // Every day with a workout has its number, so days can be compared without guessing.
+                            if days[i] > 0 {
                                 Text(WeightUnit.current.big(days[i]).value + (WeightUnit.current == .kg ? "t" : "k"))
-                                    .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
-                                    .opacity(lit ? 1 : 0.6)
+                                    .font(.pg(size: 10, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                                    .opacity(lit || i == peak ? 1 : 0.6)
                             }
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(lit ? theme.cardBar : Color.primary.opacity(0.22))
@@ -178,7 +180,7 @@ private struct TrainingPage: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(height: 112)
+                .frame(height: 124)
             }
         }
         .pgCard()

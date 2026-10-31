@@ -67,7 +67,9 @@ struct MuscleFigure: View {
             tint(muscles, side: side, blur: blur).mask { silhouette }.blendMode(.multiply)
             tint(muscles, side: side, blur: blur).mask { silhouette }.opacity(0.35).blendMode(.color)
         }
-        .compositingGroup()
+        // One flattened Metal layer: the blurred masks and blend modes are drawn once per change, not re-composited
+        // every frame while a list of these figures scrolls.
+        .drawingGroup()
         .frame(width: height * 2 / 3, height: height)
     }
 

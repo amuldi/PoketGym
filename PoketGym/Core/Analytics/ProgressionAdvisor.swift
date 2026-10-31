@@ -40,9 +40,11 @@ struct ProgressionSuggestion: Sendable, Equatable, Identifiable {
 ///   light to hard (effort 1-3, or no answer) -> add one step of weight;
 /// - reps fell short, or the session was very hard or to the limit (4-5) -> keep the weight;
 /// - bodyweight exercises with no added load -> one more rep instead of more weight.
-/// The step is 5 kg for lower-body lifts and 2.5 kg otherwise.
+/// The step is 5 kg for lower-body lifts and 2.5 kg otherwise; in pounds, 10 lb and 5 lb on the
+/// pound grid, so the suggestion is a weight a pound gym can load.
 struct ProgressionAdvisor: Sendable {
     let exercises: [String: Exercise]
+    var unit: WeightUnit = .current
 
     static let upperStepKg = 2.5
     static let lowerStepKg = 5.0
@@ -51,9 +53,10 @@ struct ProgressionAdvisor: Sendable {
     /// `targetReps`: the routine's reps for the exercise, if it has one.
     func suggestion(for exerciseID: String, sessions: [WorkoutSession], reviews: [UUID: SessionReview],
                     targetReps: Int? = nil) -> ProgressionSuggestion? {
-        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID && !$0.isWarmup } }).max(by: { $0.date < $1.date })
+        // Warm-ups and drop sets are not what the next working weight is built on; cardio has no weight to raise.
+        guard let last = sessions.filter({ $0.sets.contains { $0.exerciseID == exerciseID && !$0.isWarmup && !$0.isDrop && !$0.isCardio } }).max(by: { $0.date < $1.date })
         else { return nil }
-        let sets = last.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup }
+        let sets = last.sets.filter { $0.exerciseID == exerciseID && !$0.isWarmup && !$0.isDrop && !$0.isCardio }
         guard let top = sets.map(\.weight).max() else { return nil }
         let working = sets.filter { $0.weight == top }
         let target = targetReps ?? working.first?.reps ?? 0
@@ -80,8 +83,7 @@ struct ProgressionAdvisor: Sendable {
             return ProgressionSuggestion(exerciseID: exerciseID, kind: .hold, weight: top, reps: target, lastWeight: top,
                                          reason: Self.holdReason(reached: reached, effort: effort, target: target))
         }
-        let step = Self.isLowerBody(exercise) ? Self.lowerStepKg : Self.upperStepKg
-        return ProgressionSuggestion(exerciseID: exerciseID, kind: .increase, weight: top + step, reps: target, lastWeight: top,
+        return ProgressionSuggestion(exerciseID: exerciseID, kind: .increase, weight: nextWeight(after: top, exercise), reps: target, lastWeight: top,
                                      reason: Self.increaseReason(effort: effort, target: target))
     }
 
@@ -103,8 +105,15 @@ struct ProgressionAdvisor: Sendable {
         if bodyweight {
             return ProgressionSuggestion(exerciseID: exerciseID, kind: .moreReps, weight: 0, reps: target + 1, lastWeight: 0, reason: reason)
         }
-        let step = Self.isLowerBody(exercise) ? Self.lowerStepKg : Self.upperStepKg
-        return ProgressionSuggestion(exerciseID: exerciseID, kind: .increase, weight: top + step, reps: target, lastWeight: top, reason: reason)
+        return ProgressionSuggestion(exerciseID: exerciseID, kind: .increase, weight: nextWeight(after: top, exercise), reps: target, lastWeight: top, reason: reason)
+    }
+
+    /// One step up from `top` (kg), in the user's unit.
+    func nextWeight(after top: Double, _ exercise: Exercise?) -> Double {
+        let lower = Self.isLowerBody(exercise)
+        guard unit == .lb else { return top + (lower ? Self.lowerStepKg : Self.upperStepKg) }
+        let pounds = (unit.display(top) / 2.5).rounded() * 2.5 + (lower ? 10 : 5)
+        return unit.kg(from: pounds)
     }
 
     static func isLowerBody(_ exercise: Exercise?) -> Bool {

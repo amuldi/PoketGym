@@ -11,6 +11,9 @@ struct Exercise: Identifiable, Hashable, Codable, Sendable {
     /// Dataset equipment (e.g. "dumbbell"), shown as 장비.
     var equipment: String? = nil
 
+    /// Logged as time and distance (running, bike, rope) instead of weight × reps.
+    var isCardio: Bool { category == "cardio" }
+
     /// Korean name shown in the UI; the English `name` stays for search and the dataset link.
     var displayName: String { ExerciseNamesKo.map[id] ?? name }
 }

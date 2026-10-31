@@ -10,11 +10,25 @@ struct HomeView: View {
         NavigationStack {
             PGScreen(title: "HOME") {
                 todayCard
+                if store.sessions.isEmpty { firstRunHint }
                 StickerCalendar(store: store) { day in if day <= .now { selectedDay = DaySelection(date: day) } }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $selectedDay) { DayDetailSheet(store: store, day: $0.date) }
+    }
+
+    /// Above an empty calendar on the first days: what will appear there, and how to fill in a day already done.
+    private var firstRunHint: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("첫 운동을 마치면 그날 든 무게만큼의 스티커가 이 달력에 붙어요").font(PGFont.bodyBold)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("이미 한 운동은 날짜를 눌러 적을 수 있어요").font(.pg(size: 13)).muted()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+        .accessibilityIdentifier("home.firstRunHint")
     }
 
     // MARK: Today
@@ -113,6 +127,13 @@ struct DayDetailSheet: View {
     let day: Date
     @State private var sharing: WorkoutSession?
     @State private var deleting: WorkoutSession?
+    @State private var editing: EditorTarget?
+
+    /// The editor for one workout, or for a new one on this day.
+    struct EditorTarget: Identifiable {
+        let session: WorkoutSession?
+        var id: String { session?.id.uuidString ?? "new" }
+    }
 
     var body: some View {
         let sessions = store.sessions(on: day)
@@ -124,11 +145,21 @@ struct DayDetailSheet: View {
                     Text(day.formatted(.ko.month().day().weekday(.wide))).font(PGFont.question)
                     if !stickers.isEmpty { stickerStrip(stickers) }
                     if sessions.isEmpty {
-                        Text("기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 24)
+                        Text("이날은 기록이 없어요").muted().frame(maxWidth: .infinity).padding(.top, 16)
                     }
                     ForEach(sessions) { session in
-                        DaySessionCard(store: store, session: session, onShare: { sharing = session }, onDelete: { deleting = session })
+                        DaySessionCard(store: store, session: session, onShare: { sharing = session },
+                                       onEdit: { editing = EditorTarget(session: session) }, onDelete: { deleting = session })
                     }
+                    // For the day the phone stayed in the locker.
+                    Button { editing = EditorTarget(session: nil) } label: {
+                        PGIconLabel(title: sessions.isEmpty ? "이날 한 운동 적기" : "운동 하나 더 적기", icon: .plus).font(PGFont.bodyBold)
+                            .frame(maxWidth: .infinity).frame(height: 50)
+                            .background(.primary.opacity(0.08), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("day.addWorkout")
                 }
                 .padding(PGMetric.screenPadding)
                 .foregroundStyle(theme.text)
@@ -137,6 +168,10 @@ struct DayDetailSheet: View {
         }
         .fullScreenCover(item: $sharing) { session in
             ShareStudioView(content: ShareContent(session: session, store: store), store: store)
+                .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
+        }
+        .sheet(item: $editing) { target in
+            SessionEditorView(store: store, session: target.session, day: day)
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
         .confirmationDialog("이 기록을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -155,7 +190,7 @@ struct DayDetailSheet: View {
     private func stickerStrip(_ stickers: [Sticker]) -> some View {
         HStack(spacing: -10) {
             ForEach(Array(stickers.prefix(4).enumerated()), id: \.element.id) { index, sticker in
-                Image(sticker.imageName).resizable().scaledToFit().frame(height: stickers.count == 1 ? 132 : 104)
+                StickerArt.image(sticker.imageName).resizable().scaledToFit().frame(height: stickers.count == 1 ? 132 : 104)
                     .rotationEffect(.degrees(Double(index * 11 % 17) - 8))
                     .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
                     .accessibilityLabel(sticker.nameKo)
@@ -167,6 +202,11 @@ struct DayDetailSheet: View {
 
     /// "105kg  5 5 5" when every set shares a weight, otherwise each set in turn.
     static func summary(_ sets: [WorkoutSet]) -> String {
+        if sets.contains(where: \.isCardio) {
+            let minutes = sets.compactMap(\.durationSeconds).reduce(0, +) / 60
+            let km = sets.compactMap(\.distanceKm).reduce(0, +)
+            return ["\(ActiveWorkoutView.minutesText(minutes))분", km > 0 ? "\(ActiveWorkoutView.kmText(km))km" : nil].compactMap { $0 }.joined(separator: "  ")
+        }
         let weights = Set(sets.map(\.weight))
         let w = { (v: Double) in WeightUnit.current.number(v) }
         if weights.count == 1, let weight = weights.first {
@@ -182,6 +222,7 @@ private struct DaySessionCard: View {
     let store: WorkoutStore
     let session: WorkoutSession
     let onShare: () -> Void
+    let onEdit: () -> Void
     let onDelete: () -> Void
     @State private var memo = ""
     @FocusState private var editing: Bool
@@ -217,6 +258,9 @@ private struct DaySessionCard: View {
             HStack {
                 Button(action: onShare) { Label("공유 카드", systemImage: "square.and.arrow.up").font(.pg(size: 13, weight: .bold)) }
                 Spacer()
+                Button(action: onEdit) { Label("수정", systemImage: "pencil").font(.pg(size: 13, weight: .bold)) }
+                    .accessibilityIdentifier("day.edit")
+                    .padding(.trailing, 12)
                 Button(role: .destructive, action: onDelete) { Text("기록 삭제").font(.pg(size: 13, weight: .bold)) }
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("day.delete")
@@ -236,10 +280,13 @@ private struct DaySessionCard: View {
         return "\(sticker.nameKo) \(count.formatted())\(sticker.counter)만큼 들었어요!"
     }
 
+    /// Worked out once per change of the data, not on every redraw (typing in the note redraws this card).
     private var records: [NewRecord] {
-        PersonalRecordAnalyzer().newRecords(in: session, history: store.sessions)
-            .filter { $0.kind == .e1RM || $0.kind == .heaviestWeight }
-            .reduce(into: [NewRecord]()) { kept, r in if !kept.contains(where: { $0.exerciseID == r.exerciseID }) { kept.append(r) } }
+        store.memoized("dayRecords.\(session.id)") {
+            PersonalRecordAnalyzer().newRecords(in: session, history: store.sessions)
+                .filter { $0.kind == .e1RM || $0.kind == .heaviestWeight }
+                .reduce(into: [NewRecord]()) { kept, r in if !kept.contains(where: { $0.exerciseID == r.exerciseID }) { kept.append(r) } }
+        }
     }
 
     private var memoField: some View {
@@ -254,8 +301,15 @@ private struct DaySessionCard: View {
         }
         .padding(.top, 8)
         .overlay(alignment: .top) {
-            Rectangle().fill(.primary.opacity(0.18)).frame(height: 1)
-                .mask(HStack(spacing: 3) { ForEach(0..<60, id: \.self) { _ in Rectangle().frame(width: 3) } })
+            DashedRule().stroke(.primary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
         }
+    }
+}
+
+/// A horizontal line through the middle of its frame, for dashed rules (a stroked dash is one path; a mask of
+/// sixty rectangles was an offscreen pass).
+struct DashedRule: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { $0.move(to: CGPoint(x: rect.minX, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "grizzly.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

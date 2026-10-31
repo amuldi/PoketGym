@@ -6,8 +6,13 @@ import CoreText
 /// Every font in the app comes from here. Titan One (numbers, titles) and Kaushan Script (wordmark,
 /// one-word rewards) stand in for Piepie and Dreamboat; both are SIL OFL, licenses in Resources/Fonts.
 enum PGFont {
-    /// Big numbers and tab titles.
-    static func display(_ size: CGFloat) -> Font { .custom("TitanOne", fixedSize: size) }
+    /// Big numbers and tab titles. Follows the text size setting up to 15% for numbers up to 40 pt;
+    /// the hero numbers above that are already large and sit in fixed layouts.
+    static func display(_ size: CGFloat) -> Font {
+        guard size <= 40 else { return .custom("TitanOne", fixedSize: size) }
+        let scaled = min(UIFontMetrics(forTextStyle: .body).scaledValue(for: size), size * 1.15)
+        return .custom("TitanOne", fixedSize: max(scaled, size))
+    }
 
     /// Wordmark and one-word rewards ("New", "PR").
     static func script(_ size: CGFloat) -> Font { .custom("KaushanScript-Regular", fixedSize: size) }

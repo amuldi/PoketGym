@@ -21,6 +21,12 @@ final class PersistenceTests: XCTestCase {
         XCTAssertNil(s.persistenceError)
     }
 
+    func testRealInstallStartsWithRoutinesButNoWorkouts() throws {
+        let s = WorkoutStore(repository: try memoryRepository())
+        XCTAssertTrue(s.sessions.isEmpty)
+        XCTAssertEqual(s.routines.map(\.name), SampleData.routines.map(\.name))
+    }
+
     func testSeedRunsOnlyOnceEvenIfEverythingIsDeleted() throws {
         let repo = try memoryRepository()
         let first = store(repo)
@@ -109,14 +115,14 @@ final class PersistenceTests: XCTestCase {
     func testRoutineTargetsAndSplitArePersisted() throws {
         let repo = try memoryRepository()
         let a = store(repo, seedSessions: [], seedRoutines: [])
-        a.applySplit(.two)
+        a.applyProgram(try XCTUnwrap(ProgramCatalog.program(id: "home-dumbbell-ul")))
         var items = a.routines[1].items
         items[0].sets = 6
         try a.updateRoutine(id: a.routines[1].id, items: items)
         let b = store(repo, seedSessions: [], seedRoutines: [])
-        XCTAssertEqual(b.routines.map(\.name), ["상체", "하체"])
+        XCTAssertEqual(b.routines.map(\.name), ["덤벨 상체", "덤벨 하체"])
         XCTAssertEqual(b.routines[1].items[0].sets, 6)
-        XCTAssertEqual(b.routines[0].items[0].reps, 8)
+        XCTAssertEqual(b.routines[0].items[0].reps, 10)
     }
 
     func testDeleteSessionIsPersisted() throws {
