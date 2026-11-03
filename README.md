@@ -5,7 +5,7 @@
 **든 무게를 동물과 탈것 스티커로 돌려주는 웨이트 트레이닝 기록 앱**
 
 운동을 기록하면 근육별 부하·회복·밸런스를 분석하고,
-그날 든 무게를 **아프리카코끼리 1마리** 처럼 스티커로 모아 줍니다.
+그날 든 무게를 **아프리카코끼리 1마리**처럼 스티커로 모아 줍니다.
 
 ![iOS](https://img.shields.io/badge/iOS-17%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
