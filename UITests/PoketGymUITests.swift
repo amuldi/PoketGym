@@ -98,7 +98,6 @@ final class PoketGymUITests: XCTestCase {
         weightTile.tap()
         let weight = app.textFields["weight.current"]
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["plates"].exists, "barbell exercises show the plate loading")
         weight.tap()
         weight.clearAndType("100")
         let reps = app.textFields["reps.current"]
@@ -151,14 +150,29 @@ final class PoketGymUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["PG_DEMO": "1", "PG_SCREEN": "share"]
         app.launch()
-        for name in ["포스터", "영수증", "매거진", "근육", "폴라로이드", "클래식"] {
+        for name in ["코끼리", "사인", "영수증", "폴라로이드", "기록"] {
             let tile = app.buttons["share.template.\(name)"]
             XCTAssertTrue(tile.waitForExistence(timeout: 5), name)
-            if !tile.isHittable { app.scrollViews.containing(.button, identifier: "share.template.클래식").firstMatch.swipeLeft() }
+            if !tile.isHittable { app.scrollViews.containing(.button, identifier: "share.template.코끼리").firstMatch.swipeLeft() }
             tile.tap()
             XCTAssertTrue(tile.isSelected, "\(name) should be selected after tapping its thumbnail")
         }
         screenshot(app, "share-templates")
+    }
+
+    /// Tapping an element on the card opens its edit bar with the centering and leveling helpers.
+    func testShareElementCanBeCenteredAndLeveled() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["PG_DEMO": "1", "PG_SCREEN": "share", "PG_TEMPLATE": "폴라로이드"]
+        app.launch()
+        XCTAssertTrue(app.buttons["share.template.폴라로이드"].waitForExistence(timeout: 5))
+        // The polaroid fills the upper middle of the card.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.3)).tap()
+        let level = app.buttons["share.level"]
+        XCTAssertTrue(level.waitForExistence(timeout: 3), "edit bar should open on the tapped element")
+        level.tap()
+        app.buttons["share.center"].tap()
+        screenshot(app, "share-edit")
     }
 
     func testPhysicalLevelFromManualEntry() {

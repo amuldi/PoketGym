@@ -13,6 +13,7 @@ struct SetInputSheet: View {
     @Binding var weight: Double
     @Binding var reps: Int
 
+    @State private var contentHeight: CGFloat = 0
     @State private var weightText = ""
     @State private var repsText = ""
     @FocusState private var typing: Field?
@@ -34,7 +35,6 @@ struct SetInputSheet: View {
                 VStack(spacing: 18) {
                     header
                     weightSection
-                    if isBarbell { PlateLoadingView(weight: shownWeight, unit: unit) }
                     repsSection
                     Button { typing = nil; dismiss() } label: {
                         Text("완료").font(.pg(size: 17, weight: .black))
@@ -48,6 +48,7 @@ struct SetInputSheet: View {
                 .padding(.horizontal, PGMetric.screenPadding)
                 .padding(.top, 12).padding(.bottom, 20)
                 .foregroundStyle(theme.text)
+                .background(GeometryReader { g in Color.clear.onAppear { contentHeight = g.size.height }.onChange(of: g.size.height) { _, h in contentHeight = h } })
             }
             .scrollIndicators(.hidden)
             .background(theme.bg.ignoresSafeArea())
@@ -74,7 +75,7 @@ struct SetInputSheet: View {
         .onChange(of: reps) { _, _ in if Int(repsText) != reps { repsText = "\(reps)" } }
         .onChange(of: weightText) { _, text in if let v = Self.parse(text), abs(v - shownWeight) > 0.001 { shown.wrappedValue = min(max(v, 0), unit.rulerRange.upperBound) } }
         .onChange(of: repsText) { _, text in if let v = Int(text), v != reps { reps = min(max(v, 1), 999) } }
-        .presentationDetents([.height(640), .large])
+        .presentationDetents(contentHeight > 0 ? [.height(contentHeight + 12), .large] : [.height(480), .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -221,6 +222,7 @@ struct WeightRuler: View {
                 .onEnded { _ in dragStart = nil }
         )
         .sensoryFeedback(.selection, trigger: value)
+        .onChange(of: value) { _, _ in WorkoutSound.play(.ratchet) }
         .accessibilityElement()
         .accessibilityLabel("무게 눈금")
         .accessibilityValue("\(SetInputSheet.format(value))\(spokenUnit)")

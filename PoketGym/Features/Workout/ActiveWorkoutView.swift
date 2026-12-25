@@ -11,6 +11,7 @@ struct ActiveWorkoutView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.surfaceStyle) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let store: WorkoutStore
 
     /// Sets planned but not yet done, per exercise.
@@ -57,7 +58,6 @@ struct ActiveWorkoutView: View {
         ZStack {
             theme.bg.ignoresSafeArea()
             if let workout = store.activeWorkout {
-                ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         stats(workout)
@@ -82,21 +82,16 @@ struct ActiveWorkoutView: View {
                     .padding(.top, 4).padding(.bottom, 24)
                     .foregroundStyle(theme.text)
                 }
-                .onChange(of: selected) { _, id in
-                    if let id { withAnimation(.snappy) { scroller.scrollTo(id, anchor: .top) } }
-                }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { dock(workout) }
-                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
-        .animation(.snappy, value: rest)
-        // The Lock Screen countdown and the end-of-rest notification follow the in-app timer.
-        .onChange(of: rest) { _, new in syncRestAlerts(new) }
+        // The Lock Screen / Dynamic Island activity and the end-of-rest notification follow the workout.
+        .onChange(of: activitySignature) { _, _ in syncActivity() }
+        .onAppear { syncActivity() }
         .onChange(of: store.activeWorkout == nil) { _, ended in if ended { RestAlerts.clear() } }
-        .animation(.snappy, value: selected)
         .sheet(item: $editing) { target in inputSheet(target) }
         #if DEBUG
         // Design review: PG_REST=84 opens with that many seconds of rest left.
@@ -195,8 +190,6 @@ struct ActiveWorkoutView: View {
             stat("시간") { WorkoutClock(workout: workout, size: 28).foregroundStyle(theme.bgBar) }
             stat("볼륨") {
                 PGNumber(value: volume.weightNumber, unit: WeightUnit.current.symbol, size: 28)
-                    .contentTransition(.numericText(value: volume))
-                    .animation(.snappy, value: volume)
             }
             stat("세트") {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
@@ -257,7 +250,7 @@ struct ActiveWorkoutView: View {
         let pending = plan(for: id)
         let total = done + pending.count
         let finished = total > 0 && pending.isEmpty
-        return Button { selected = id } label: {
+        return Button { WorkoutSound.play(.open); selected = id } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise?.displayName ?? id).font(PGFont.bodyBold).lineLimit(1)
@@ -267,6 +260,9 @@ struct ActiveWorkoutView: View {
                 Spacer(minLength: 8)
                 ProgressMark(done: done, total: total)
             }
+            // The whole row opens the exercise, not just the text and the progress mark.
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .pgCard(padding: 12)
@@ -333,6 +329,7 @@ struct ActiveWorkoutView: View {
             }
             if done.isEmpty, !pending.isEmpty, let advice = suggestion(for: id) {
                 adviceRow(advice, exerciseID: id, pending: pending)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
             }
             HStack(spacing: Row.gap) {
                 Text("세트").lineLimit(1).minimumScaleFactor(0.6).frame(width: Row.number, alignment: .leading)
@@ -376,6 +373,8 @@ struct ActiveWorkoutView: View {
             }
         }
         .pgCard(padding: 16)
+        // The advice line eases in and out as the first set is logged or undone, instead of popping.
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: done.isEmpty)
     }
 
     /// Progress and check color inside the exercise cards, picked against whatever the cards sit on.
@@ -500,6 +499,7 @@ struct ActiveWorkoutView: View {
                         guard abs(next - current) > 0.001 else { return }
                         selected = id
                         self.current[id] = offset
+                        WorkoutSound.play(.ratchet)
                         withAnimation(.snappy(duration: 0.15)) {
                             setDraft(id, offset) { draft in
                                 if isWeight { draft.weight = unit.kg(from: next) } else { draft.reps = Int(next) }
@@ -607,7 +607,6 @@ struct ActiveWorkoutView: View {
             VStack(spacing: 8) {
                 if rest != nil, let setID = rpeSetID, workout.sets.contains(where: { $0.id == setID && $0.rpe == nil }) {
                     rpePrompt(setID)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Group {
                     if let rest {
@@ -618,9 +617,7 @@ struct ActiveWorkoutView: View {
                         primaryAction(id, workout: workout)
                     }
                 }
-                .transition(.opacity)
             }
-            .animation(.snappy, value: rpeSetID)
             .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
             .padding(.horizontal, PGMetric.screenPadding)
             .padding(.top, 8).padding(.bottom, 2)
@@ -769,6 +766,7 @@ struct ActiveWorkoutView: View {
         let draft = rows[offset]
         guard let set = try? store.addSet(exerciseID: id, weight: draft.weight ?? 0, reps: max(draft.reps ?? 0, 1), isWarmup: draft.isWarmup) else { return }
         rpeSetID = set.isWarmup ? nil : set.id
+        WorkoutSound.play(.pop)
         rows.remove(at: offset)
         plans[id] = rows
         current[id] = min(offset, max(rows.count - 1, 0))
@@ -782,10 +780,6 @@ struct ActiveWorkoutView: View {
         }
         plans[id] = []
         rest = RestTimer(end: .now.addingTimeInterval(Double(restSeconds)), length: Double(restSeconds))
-        // Open the next exercise that still has sets; the finished one folds up behind it.
-        if let workout = store.activeWorkout, let next = workout.exerciseIDs.first(where: { $0 != id && !plan(for: $0).isEmpty }) {
-            selected = next
-        }
     }
 
     /// Takes a logged set back into the plan so it can be corrected.
@@ -804,14 +798,36 @@ struct ActiveWorkoutView: View {
         store.sessions.lazy.map { $0.sets.filter { $0.exerciseID == id } }.first { !$0.isEmpty } ?? []
     }
 
-    private func syncRestAlerts(_ timer: RestTimer?) {
-        guard let timer, let workout = store.activeWorkout, let id = focusedID(workout) else { return RestAlerts.clear() }
-        let pending = plan(for: id)
-        let next = pending.isEmpty
-            ? workout.exerciseIDs.first { $0 != id && !plan(for: $0).isEmpty }.flatMap { store.exercise(id: $0)?.displayName }.map { "다음 \($0)" } ?? "마지막 세트까지 끝"
-            : "\(workout.sets(for: id).count + 1)세트 다음"
-        RestAlerts.show(end: timer.end, exerciseName: store.exercise(id: id)?.displayName ?? id, nextLabel: next,
-                        routineName: workout.routineName ?? "자유 운동")
+    /// Everything the outside view shows; a change in any of it pushes an update.
+    private struct ActivitySignature: Hashable {
+        var focused: String?
+        var done: Int
+        var pending: Int
+        var restEnd: Date?
+        var startDate: Date?
+        var pausedAt: Date?
+    }
+
+    private var activitySignature: ActivitySignature {
+        guard let workout = store.activeWorkout else { return ActivitySignature(done: 0, pending: 0) }
+        let id = focusedID(workout)
+        return ActivitySignature(focused: id, done: id.map { workout.sets(for: $0).count } ?? 0, pending: id.map { plan(for: $0).count } ?? 0,
+                                 restEnd: rest?.end, startDate: workout.startDate, pausedAt: workout.pausedAt)
+    }
+
+    private func syncActivity() {
+        guard let workout = store.activeWorkout else { return RestAlerts.clear() }
+        let id = focusedID(workout)
+        let done = id.map { workout.sets(for: $0).count } ?? 0
+        let pending = id.map { plan(for: $0).count } ?? 0
+        let next = pending > 0 || id == nil
+            ? "\(done + 1)세트 다음"
+            : workout.exerciseIDs.first { $0 != id && !plan(for: $0).isEmpty }.flatMap { store.exercise(id: $0)?.displayName }.map { "다음 \($0)" } ?? "마지막 세트까지 끝"
+        let state = RestActivityAttributes.ContentState(
+            startDate: workout.startDate, pausedAt: workout.pausedAt, restEnd: rest?.end,
+            exerciseName: id.flatMap { store.exercise(id: $0)?.displayName } ?? workout.routineName ?? "자유 운동",
+            setLabel: pending == 0 ? "완료" : "\(done + 1)/\(done + pending)세트", nextLabel: next)
+        RestAlerts.sync(state, routineName: workout.routineName ?? "자유 운동")
     }
 
     private func adjustRest(_ delta: TimeInterval) {
@@ -972,6 +988,9 @@ private struct RestWave: View {
                 .frame(height: 3)
                 .padding(.horizontal, 24).padding(.bottom, 6)
                 .accessibilityHidden(true)
+            }
+            .onChange(of: Int(remaining.rounded(.up))) { _, left in
+                if (1...3).contains(left) { WorkoutSound.play(.tick) } else if left == 0 { WorkoutSound.play(.chime) }
             }
             .task(id: remaining == 0) { if remaining == 0 { try? await Task.sleep(for: .seconds(1.2)); onDone() } }
         }

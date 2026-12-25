@@ -75,6 +75,13 @@ extension WorkoutCompletion {
     var allAwards: [StickerAward] { ([award, liftAward].compactMap { $0 }) + weeklyAwards + milestoneAwards }
 }
 
+private extension View {
+    /// The soft tile the result screen's numbers and exercise tables sit on, the same on every theme.
+    func resultTile() -> some View {
+        padding(14).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
+    }
+}
+
 // MARK: - Survey
 
 private struct SurveyPage: View {
@@ -100,11 +107,9 @@ private struct SurveyPage: View {
             // stay together at the bottom within thumb reach on any screen height.
             mysterySticker
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(answered + 1)/\(questions.count)").font(PGFont.label).monospacedDigit().muted()
-                Text(question.title).font(PGFont.question).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.top, 4)
+            // Progress is shown by the bar at the top; the question stands alone.
+            Text(question.title).font(PGFont.question).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
             VStack(spacing: 8) {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     Button { onAnswer(index + 1) } label: {
@@ -452,6 +457,7 @@ struct WorkoutResultView: View {
                 VStack(spacing: PGMetric.sectionGap) {
                     if let award = heroAward { hero(award) }
                     summaryCard(advice)
+                    workoutLog
                     otherAwards
                     details(advice)
                     Text(EstimateDisclaimer.general).font(.pg(size: 11)).muted()
@@ -487,7 +493,7 @@ struct WorkoutResultView: View {
     private func hero(_ award: StickerAward) -> some View {
         VStack(spacing: 10) {
             ZStack {
-                StickerImage(sticker: award.sticker).frame(width: 170, height: 136)
+                StickerImage(sticker: award.sticker).frame(width: 140, height: 112)
                     .rotationEffect(.degrees(lifted ? 2 : -5))
                     .scaleEffect(lifted ? 1.08 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.45 : 0.35), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)
@@ -498,7 +504,7 @@ struct WorkoutResultView: View {
                     .sensoryFeedback(.impact(weight: .light), trigger: lifted) { _, new in new }
                     .accessibilityAction(named: "달력에 붙이기") { stick(award) }
             }
-            .frame(height: 150)
+            .frame(height: 124)
             if award.isNew {
                 Text("새 스티커").font(.pg(size: 11, weight: .black)).padding(.horizontal, 10).padding(.vertical, 4)
                     .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
@@ -570,19 +576,28 @@ struct WorkoutResultView: View {
         completion.newRecords.first { $0.kind == .e1RM } ?? completion.newRecords.first
     }
 
-    /// Total weight, sets and time (only when measured), then the best record and the first
-    /// suggestion for next time, each on one line. Both lists are in full under the fold.
+    /// Four numbers in a 2×2 grid (total weight, time or exercises, sets and reps, heaviest weight), then
+    /// the best record and the first suggestion for next time, each on one line. Both lists are in full
+    /// under the fold.
     private func summaryCard(_ advice: [ProgressionSuggestion]) -> some View {
         let session = completion.session
-        let minutes = max(Int((session.sets.last?.date.timeIntervalSince(session.date) ?? 0) / 60), 0)
-        return VStack(spacing: 12) {
-            HStack(spacing: 0) {
-                tile("총 무게", value: session.volume.weightNumber, unit: WeightUnit.current.symbol)
-                tile("세트", value: "\(session.sets.count)", unit: nil)
-                if minutes > 0 { tile("시간", value: "\(minutes)", unit: "분") }
+        let seconds = max(Int(session.sets.last?.date.timeIntervalSince(session.date) ?? 0), 0)
+        let working = session.sets.filter { !$0.isWarmup }
+        let top = working.map(\.weight).max() ?? 0
+        return VStack(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                metric("총 무게") { PGNumber(value: session.volume.weightNumber, unit: WeightUnit.current.symbol, size: 24) }
+                metric("운동 시간") { durationText(seconds) }
+                metric("세트 · 횟수") {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        PGNumber(value: "\(working.count)", unit: "세트", size: 24)
+                        PGNumber(value: "\(working.reduce(0) { $0 + $1.reps })", unit: "회", size: 24)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                metric("최고 무게") { PGNumber(value: top.weightNumber, unit: WeightUnit.current.symbol, size: 24) }
             }
             if topRecord != nil || !advice.isEmpty {
-                Divider().overlay(.primary.opacity(0.12))
                 VStack(spacing: 8) {
                     if let r = topRecord {
                         let more = completion.newRecords.count - 1
@@ -590,9 +605,37 @@ struct WorkoutResultView: View {
                     }
                     if let a = advice.first { summaryRow("다음엔", "\(name(a.exerciseID)) \(Self.target(a))", nil) }
                 }
+                .resultTile()
             }
         }
-        .pgCard()
+    }
+
+    /// Time from the workout's start to its last set: "1시간 5분", "38분", "45초"; a dash when nothing was timed.
+    @ViewBuilder
+    private func durationText(_ seconds: Int) -> some View {
+        if seconds >= 3600 {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                PGNumber(value: "\(seconds / 3600)", unit: "시간", size: 24)
+                PGNumber(value: "\(seconds / 60 % 60)", unit: "분", size: 24)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+        } else if seconds >= 60 {
+            PGNumber(value: "\(seconds / 60)", unit: "분", size: 24)
+        } else if seconds > 0 {
+            PGNumber(value: "\(seconds)", unit: "초", size: 24)
+        } else {
+            Text("-").font(PGFont.display(24)).muted()
+        }
+    }
+
+    private func metric(_ title: String, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.pg(size: 12, weight: .bold)).muted()
+            value()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .resultTile()
+        .accessibilityElement(children: .combine)
     }
 
     private func summaryRow(_ title: String, _ value: String, _ extra: String?) -> some View {
@@ -656,12 +699,72 @@ struct WorkoutResultView: View {
         return parts.isEmpty ? "근육과 컨디션 분석" : parts.joined(separator: "  ")
     }
 
-    private func tile(_ title: String, value: String, unit: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.pg(size: 12, weight: .bold)).muted()
-            PGNumber(value: value, unit: unit, size: 24)
+    /// What was actually lifted, one card per exercise: its sets as a table of weight, reps and volume,
+    /// and how the exercise's volume compares with the last time it was done.
+    @ViewBuilder
+    private var workoutLog: some View {
+        let session = completion.session
+        let ids = session.sets.reduce(into: [String]()) { if !$0.contains($1.exerciseID) { $0.append($1.exerciseID) } }
+        if !ids.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("운동 기록").font(PGFont.section).padding(.top, 4)
+                ForEach(ids, id: \.self) { id in exerciseLog(id, sets: session.sets.filter { $0.exerciseID == id }) }
+            }
+            .accessibilityIdentifier("result.log")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func exerciseLog(_ id: String, sets: [WorkoutSet]) -> some View {
+        let working = sets.filter { !$0.isWarmup }
+        let volume = working.reduce(0) { $0 + $1.volume }
+        let previous = store.sessions.first { $0.id != completion.session.id && $0.date < completion.session.date && $0.sets.contains { $0.exerciseID == id && !$0.isWarmup } }
+        let previousVolume = previous?.sets.filter { $0.exerciseID == id && !$0.isWarmup }.reduce(0) { $0 + $1.volume }
+        let isRecord = completion.newRecords.contains { $0.exerciseID == id }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(name(id)).font(.pg(size: 15, weight: .bold)).lineLimit(1)
+                if isRecord {
+                    Text("새 기록").font(.pg(size: 11, weight: .black)).padding(.horizontal, 8).padding(.vertical, 2)
+                        .foregroundStyle(theme.onAccent).background(theme.accentColor, in: Capsule())
+                }
+                Spacer(minLength: 6)
+                if let previousVolume, previousVolume > 0, volume > 0 {
+                    Text(Self.signedPercent((volume - previousVolume) / previousVolume))
+                        .font(.pg(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(theme.cardBar)
+                        .accessibilityLabel("지난번 대비 \(Self.signedPercent((volume - previousVolume) / previousVolume))")
+                }
+            }
+            Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 0) {
+                GridRow {
+                    Text("세트").gridColumnAlignment(.leading)
+                    Text(WeightUnit.current.symbol)
+                    Text("회")
+                    Text("볼륨")
+                }
+                .font(.pg(size: 11, weight: .bold)).muted()
+                .padding(.bottom, 4)
+                ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
+                    Divider().overlay(.primary.opacity(0.1)).gridCellColumns(4)
+                    GridRow {
+                        Text(set.isWarmup ? "W" : "\(sets[..<index].filter { !$0.isWarmup }.count + 1)")
+                            .font(.pg(size: 13, weight: .bold)).muted()
+                        Text(set.weight.weightNumber)
+                        Text("\(set.reps)")
+                        Text((set.weight * Double(set.reps)).weightNumber).muted()
+                    }
+                    .font(.pg(size: 14, weight: .bold)).monospacedDigit()
+                    .opacity(set.isWarmup ? 0.6 : 1)
+                    .frame(minHeight: 34)
+                }
+            }
+            HStack {
+                Text("합계").font(.pg(size: 12, weight: .bold)).muted()
+                Spacer()
+                Text(volume.kgText).font(.pg(size: 14, weight: .black)).monospacedDigit()
+            }
+        }
+        .resultTile()
+        .accessibilityElement(children: .contain)
     }
 
     private var musclesCard: some View {

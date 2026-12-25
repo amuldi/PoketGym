@@ -1,33 +1,19 @@
 import SwiftUI
 
-/// Sticker book, picture first: kind chips on top, that kind's collections in a strip, then every
-/// sticker in two staggered columns. Ones not collected yet show as silhouettes with their weight.
+/// Sticker book, picture first: kind chips on top, then every
+/// sticker five across. Ones not collected yet show as silhouettes with their weight.
 struct StickerBookView: View {
     @Environment(\.theme) private var theme
     let store: WorkoutStore
-    @State private var sort: Sort = .nearly
     @State private var kind: Sticker.Category?
     @State private var selected: Sticker?
-
-    enum Sort: Hashable { case nearly, owned, book }
+    @State private var query = ""
 
     /// Kinds that have stickers, in book order (animals and dinosaurs first).
     private var kinds: [Sticker.Category] {
         let present = Set(store.stickerBook.stickers.map(\.category))
         return Sticker.Category.allCases.filter(present.contains).enumerated()
             .sorted { ($0.element.bookRank, $0.offset) < ($1.element.bookRank, $1.offset) }.map(\.element)
-    }
-
-    private func collections(_ owned: Set<String>) -> [StickerCollection] {
-        let shown = StickerCollections.all.filter { kind == nil || Self.kind(of: $0) == kind }
-        switch sort {
-        case .nearly:
-            // Fewest stickers left to completion first; finished collections go last.
-            let left = { (c: StickerCollection) in c.isComplete(owned: owned) ? Int.max : c.nextGoal(owned) - c.ownedCount(owned) }
-            return shown.sorted { left($0) < left($1) }
-        case .owned: return shown.sorted { $0.ownedCount(owned) > $1.ownedCount(owned) }
-        case .book: return shown
-        }
     }
 
     /// The kind most of a collection's stickers are.
@@ -39,6 +25,11 @@ struct StickerBookView: View {
     /// Collected first, then the rest from the lightest, which is roughly the order they come.
     private func stickers(_ owned: Set<String>) -> [Sticker] {
         let shown = store.stickerBook.stickers.filter { kind == nil || $0.category == kind }
+        // Searching matches collected stickers by name only, so locked ones stay a surprise.
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty {
+            return shown.filter { owned.contains($0.id) && $0.nameKo.localizedCaseInsensitiveContains(q) }.sorted { $0.kg < $1.kg }
+        }
         let mine = shown.filter { owned.contains($0.id) }.sorted { $0.kg < $1.kg }
         let rest = shown.filter { !owned.contains($0.id) }.sorted { $0.kg < $1.kg }
         return mine + rest
@@ -47,39 +38,21 @@ struct StickerBookView: View {
     var body: some View {
         let owned = store.ownedStickerIDs
         let progress = store.stickerBook.progress(owned: owned)
-        let shownCollections = collections(owned)
         PGScreen {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("도감").font(PGFont.question)
-                Spacer()
-                Text("\(progress.owned) / \(progress.total.formatted())").font(.pg(size: 14, weight: .bold)).monospacedDigit().muted()
-                Menu {
-                    Picker("정렬", selection: $sort) {
-                        Text("거의 완성 순").tag(Sort.nearly)
-                        Text("많이 모은 순").tag(Sort.owned)
-                        Text("컬렉션 순").tag(Sort.book)
-                    }
-                } label: { PGIconButtonLabel(systemName: "arrow.up.arrow.down") }
-                .accessibilityLabel("컬렉션 정렬")
-            }
-            .padding(.top, 4)
-            kindChips
-            if !shownCollections.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(shownCollections) { collection in
-                            NavigationLink { CollectionDetailView(collection: collection, store: store) } label: {
-                                collectionCard(collection, owned: owned)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("collection.\(collection.id)")
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("도감").font(PGFont.question).padding(.top, 4)
+                searchField
+                kindChips
+                Text("\(progress.owned) / \(progress.total.formatted())").font(.pg(size: 12, weight: .bold)).monospacedDigit().muted()
+                    .padding(.top, 4)
+                let found = stickers(owned)
+                if found.isEmpty && !query.isEmpty {
+                    Text("찾는 스티커가 없어요").font(.pg(size: 14)).muted().frame(maxWidth: .infinity).padding(.top, 40)
+                } else {
+                    StickerMasonry(stickers: found, owned: owned) { selected = $0 }
+                        .id(kind)
                 }
-                .scrollClipDisabled()
             }
-            StickerMasonry(stickers: stickers(owned), owned: owned) { selected = $0 }
-                .id(kind)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(theme.bg, for: .navigationBar)
@@ -88,6 +61,22 @@ struct StickerBookView: View {
             StickerDetailSheet(sticker: sticker, earned: store.firstEarnedDate(of: sticker.id))
                 .environment(\.theme, theme).preferredColorScheme(theme.colorScheme)
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.pg(size: 14, weight: .bold)).muted()
+            TextField("스티커 이름 검색", text: $query)
+                .font(.pg(size: 15)).submitLabel(.search)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").muted() }
+                    .buttonStyle(.plain).accessibilityLabel("검색어 지우기")
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 40)
+        .background(.primary.opacity(0.08), in: Capsule())
+        .accessibilityIdentifier("book.search")
     }
 
     private var kindChips: some View {
@@ -113,63 +102,33 @@ struct StickerBookView: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
-    /// Name, count and progress to completion, small enough to sit three across.
-    private func collectionCard(_ collection: StickerCollection, owned: Set<String>) -> some View {
-        let count = collection.ownedCount(owned)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(collection.name).font(.pg(size: 14, weight: .bold)).lineLimit(1)
-                Spacer(minLength: 6)
-                Text("\(count) / \(collection.stickerIDs.count)").font(.pg(size: 11, weight: .bold)).monospacedDigit().muted()
-            }
-            PGBar(fraction: Double(count) / Double(collection.nextGoal(owned)), onCard: true)
-            Text(collection.goalLine(owned)).font(.pg(size: 10.5)).lineLimit(1).minimumScaleFactor(0.85).muted()
-        }
-        .padding(12)
-        .frame(width: 168, alignment: .leading)
-        .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
-    }
 }
 
-/// Two columns of sticker cards whose heights follow the sticker's usual shape (vehicles and
-/// aircraft wide and low, buildings tall), so the columns stagger like a photo board.
+/// Five small stickers per row; locked ones stay silhouettes. Tapping an owned one opens its detail.
 struct StickerMasonry: View {
     let stickers: [Sticker]
     let owned: Set<String>
     let onSelect: (Sticker) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            column(0)
-            column(1)
-        }
-    }
-
-    private func column(_ side: Int) -> some View {
-        LazyVStack(spacing: 8) {
-            ForEach(Array(stickers.enumerated()).filter { $0.offset % 2 == side }.map(\.element)) { sticker in
-                card(sticker)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 10) {
+            ForEach(stickers) { sticker in
+                cell(sticker)
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private func card(_ sticker: Sticker) -> some View {
+    private func cell(_ sticker: Sticker) -> some View {
         let isOwned = owned.contains(sticker.id)
         return Button { if isOwned { onSelect(sticker) } } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Color.clear
-                    .aspectRatio(1 / Self.heightRatio(sticker), contentMode: .fit)
-                    .overlay {
-                        StickerImage(sticker: sticker, locked: !isOwned).padding(6)
-                            .shadow(color: .black.opacity(isOwned ? 0.35 : 0), radius: 2, y: 1)
-                    }
-                Text(isOwned ? sticker.nameKo : "???").font(.pg(size: 12, weight: .bold)).lineLimit(1)
-                Text(sticker.kg.kgText).font(.pg(size: 10.5, weight: .semibold)).monospacedDigit().lineLimit(1).muted()
+            VStack(spacing: 2) {
+                StickerImage(sticker: sticker, locked: !isOwned)
+                    .frame(height: 54)
+                    .shadow(color: .black.opacity(isOwned ? 0.35 : 0), radius: 2, y: 1)
+                Text(isOwned ? sticker.nameKo : "???").font(.pg(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(sticker.kg.kgText).font(.pg(size: 11, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    .opacity(isOwned ? Theme.mutedOpacity : 0.35)
             }
-            .padding(9)
-            .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: PGMetric.tileRadius, style: .continuous))
             .opacity(isOwned ? 1 : 0.8)
         }
         .buttonStyle(.plain)
@@ -253,9 +212,9 @@ struct StickerDetailSheet: View {
     let earned: Date?
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text(sticker.nameKo).font(PGFont.question).padding(.top, 14)
-            StickerImage(sticker: sticker).frame(width: 190, height: 170).rotationEffect(.degrees(-5))
+        VStack(spacing: 8) {
+            Text(sticker.nameKo).font(PGFont.question).padding(.top, 10)
+            StickerImage(sticker: sticker).frame(width: 150, height: 120).rotationEffect(.degrees(-5))
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 5)
             Text(sticker.trivia ?? sticker.weightNote).font(PGFont.caption).muted().multilineTextAlignment(.center)
             HStack {
@@ -267,7 +226,7 @@ struct StickerDetailSheet: View {
                     Text(earned.formatted(.ko.month().day())).font(.pg(size: 13, weight: .bold))
                 }
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
             .overlay(alignment: .top) { Divider().overlay(.primary.opacity(0.12)) }
             .overlay(alignment: .bottom) { Divider().overlay(.primary.opacity(0.12)) }
             ShareLink(item: "\(sticker.nameKo)  \(AppInfo.displayName)") { Label("공유", systemImage: "square.and.arrow.up") }
@@ -278,11 +237,11 @@ struct StickerDetailSheet: View {
             }
             .font(.pg(size: 10.5)).muted()
         }
-        .padding(.horizontal, PGMetric.screenPadding).padding(.bottom, 16)
+        .padding(.horizontal, PGMetric.screenPadding).padding(.bottom, 12)
         .frame(maxWidth: .infinity)
         .foregroundStyle(theme.cardText)
         .background(theme.cardColor)
-        .presentationDetents([.height(500)])
+        .presentationDetents([.height(400)])
         .presentationDragIndicator(.visible)
         .presentationBackground(theme.cardColor)
     }

@@ -64,7 +64,12 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("오늘").font(.pg(size: 14, weight: .bold)).muted()
                 Text(title).font(.pg(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                if let extra { Text(extra).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8) }
+                if let extra {
+                    Text(extra).font(.pg(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(theme.onActionFill)
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .background(theme.actionFill, in: Capsule())
+                }
                 if !meta.isEmpty { MetaLine(meta) }
             }
             Spacer(minLength: 4)

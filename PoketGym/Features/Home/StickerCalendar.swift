@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The month as a flat grid with no cell backing: one cell per day, the stickers earned that
-/// day piled in it, today outlined. A sticker "stuck" from the result screen lands on today with a bounce.
+/// The month as a flat grid with no cell backing: one cell per day, the heaviest sticker earned that
+/// day in it, today outlined. A sticker "stuck" from the result screen lands on today with a bounce.
 struct StickerCalendar: View {
     @Environment(\.theme) private var theme
     @Environment(AppNavigator.self) private var navigator
@@ -46,14 +46,6 @@ struct StickerCalendar: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             streakLabel
-            if !calendar.isDate(month, equalTo: .now, toGranularity: .month) {
-                Button { month = .now } label: {
-                    Text("오늘").font(.pg(size: 13, weight: .bold)).padding(.horizontal, 12).frame(height: 30)
-                        .background(.primary.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("calendar.today")
-            }
             arrow("chevron.left", label: "이전 달") { shift(-1) }
             arrow("chevron.right", label: "다음 달") { shift(1) }
         }
@@ -158,15 +150,11 @@ private struct DayCell: View {
             let w = proxy.size.width
             let h = proxy.size.height
             ZStack(alignment: .topLeading) {
-                // Stickers earned the same day sit right on top of each other, the heaviest in front, each
-                // tilted a little so the pile shows; the day sheet shows them all.
-                let shown = Array(stickers.sorted { $0.kg > $1.kg }.prefix(3))
-
-                ForEach(Array(shown.enumerated()).reversed(), id: \.offset) { index, sticker in
+                // One sticker per day, the heaviest, so the cell never turns into a pile; the day sheet shows them all.
+                if let sticker = stickers.max(by: { $0.kg < $1.kg }) {
                     Image(sticker.imageName).resizable().scaledToFit()
                         .frame(width: w - 6, height: h - 14)
-                        .rotationEffect(.degrees(Self.tilt(day: day, index: index)))
-                        .shadow(color: .black.opacity(shown.count > 1 ? 0.35 : 0), radius: 1.5, y: 1)
+                        .rotationEffect(.degrees(Self.tilt(day: day, index: 0)))
                         .offset(x: 3, y: 11)
                 }
                 Text("\(Calendar.current.component(.day, from: day))")
